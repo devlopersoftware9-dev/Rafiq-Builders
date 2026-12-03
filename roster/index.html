@@ -100,7 +100,9 @@ main{max-width:1100px}
 .jc .row input{flex:1;padding:6px 10px}
 .jc .big{padding:9px 18px;font-weight:600;border-radius:10px}
 .jc .ck{width:20px;height:20px;margin:0}
-.daytitle{font-weight:600;color:var(--muted);font-size:13px;margin:6px 2px -2px}
+.daytitle{display:flex;justify-content:space-between;align-items:center;background:#534AB7;color:#fff;font-weight:600;font-size:15px;padding:9px 14px;border-radius:10px;margin:14px 0 2px;position:sticky;top:0;z-index:3}
+.daytitle.today{background:#1D9E75}
+.daytitle .n{font-size:12.5px;font-weight:500;opacity:.9}
 .status.Done{color:var(--checked);background:var(--checked-bg)}
 .ret{color:var(--bad);font-size:12px;font-weight:600}
 tr.over td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
@@ -290,7 +292,7 @@ function todoRange(){const mode=store("rng")||"0";
   if(mode==="c"){const f=store("rF")||today(),t=store("rT")||today();return {mode,from:f,to:t<f?f:t};}
   const d=new Date();d.setDate(d.getDate()+(+mode>0?+mode-1:0));return {mode,from:"",to:iso(d)};}
 function cardsByDay(list,card){if(!list.length)return "";const g={};list.forEach(o=>(g[o.Date]=g[o.Date]||[]).push(o));
-  return Object.keys(g).sort().map(d=>`<div class="daytitle">${d===today()?"Today":DAYS[new Date(d+"T00:00:00").getDay()]}, ${fmtDate(d)}</div><div class="cards">${g[d].map(card).join("")}</div>`).join("");}
+  return Object.keys(g).sort().map(d=>`<div class="daytitle ${d===today()?"today":""}"><span>📅 ${d===today()?"Today · ":""}${DAYS[new Date(d+"T00:00:00").getDay()]}, ${fmtDate(d)}</span><span class="n">${g[d].length} job${g[d].length>1?"s":""}</span></div><div class="cards">${g[d].map(card).join("")}</div>`).join("");}
 function wireSel(){const a=$("all");if(!a)return;const upd=()=>{const n=selected().length;if($("selN"))$("selN").textContent=n?n+" selected":"";};
   a.onchange=()=>{document.querySelectorAll(".sel").forEach(c=>c.checked=a.checked);upd();};document.querySelectorAll(".sel").forEach(c=>c.onchange=upd);}
 const selected=()=>[...document.querySelectorAll(".sel:checked")].map(c=>c.value);
