@@ -78,7 +78,6 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
   .printhead{display:block!important}
 }
 .printhead{display:none;font-weight:600}
-</style>
 .views{display:flex;gap:6px;flex-wrap:wrap}
 .views button{font-weight:500}
 .views button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
@@ -109,7 +108,6 @@ td.ck input,th.ck input{width:auto}
 </header>
 
 <main id="appView">
-  <div class="demo" id="demoBanner" hidden>Demo mode: example data saved only in this browser. Connect the Google Sheet on the dashboard under Settings to share it.</div>
   <div class="bar">
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-Gardening" aria-selected="true">Mali (Gardening)</button>
@@ -362,7 +360,6 @@ function editDlg(o){const f=$("dlgForm");
 /* ---------- start ---------- */
 $("whoName").textContent=USER.name;$("whoRole").textContent=ROLE[USER.role]||USER.role;
 $("btnLogout").onclick=()=>{RBAuth.logout();location.href="../";};
-$("demoBanner").hidden=!isDemo();
 if(TAB==="Cleaning"){$("tab-Cleaning").setAttribute("aria-selected",true);$("tab-Gardening").setAttribute("aria-selected",false);}
 VIEW=myViews()[0][0];drawViews();render();
 })();
