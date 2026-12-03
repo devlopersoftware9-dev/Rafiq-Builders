@@ -248,17 +248,23 @@ async function render(){
 
 /* Supervisor: pending jobs up to today */
 async function vTodo(){
-  try{ROWS=sortRows((await api("list",{status:"Pending",upToToday:true})).rows);}catch(e){return failed(e);}
+  const R=todoRange();
+  try{ROWS=sortRows((await api("list",{status:"Pending"})).rows).filter(o=>o.Date<=R.to&&(R.from?o.Date>=R.from:true));}catch(e){return failed(e);}
   $("hSub").textContent=ROWS.length?`${ROWS.length} job${ROWS.length>1?"s":""} left (${tabLabel()})`:`All done for today (${tabLabel()})`;
   const t=today();
   $("view").innerHTML=`<div class="panel"><h3>${tabLabel()}: jobs to mark done</h3>
-    <p class="hint">Jobs for today and any earlier day still not done. Press <b>Done</b> after checking the work; the date and time are saved automatically and the job goes to the HOD.</p>
+    <div class="tools"><label style="display:flex;align-items:center;gap:6px">Show<select id="rng" style="width:auto">
+      ${[["0","Today"],["3","Next 3 days"],["5","Next 5 days"],["7","Next week"],["c","Choose dates"]].map(([v,t])=>`<option value="${v}" ${v===R.mode?"selected":""}>${t}</option>`).join("")}</select></label>
+      <span id="cust" ${R.mode==="c"?"":"hidden"} style="display:flex;gap:6px;align-items:center"><label style="display:flex;align-items:center;gap:4px">From<input type="date" id="rF" value="${R.from||""}"></label><label style="display:flex;align-items:center;gap:4px">To<input type="date" id="rT" value="${R.to}"></label></span></div>
+    <p class="hint">${R.mode==="c"?"Jobs between the chosen dates.":"Today's jobs, the coming days you chose, and any earlier job still not done."} Once you press <b>Done</b> the job leaves this screen and goes to the HOD.</p>
     ${ROWS.length?`<div class="tools"><button type="button" class="primary" id="doneSel">Done: selected</button><span class="dim" id="selN"></span></div>`:""}</div>
     ${ROWS.length?`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="all" style="width:auto"> Select all</label>`:""}
     ${cardsByDay(ROWS,o=>`<div class="jc ${o.Date<t?"over":""}"><div class="h"><div><div class="t">${esc(o.Area)}</div><div class="m">${esc(o.Worker)}${o.Date<t?' · <span class="late">overdue</span>':""}</div>
       ${o["Return Note"]?`<div class="ret">Returned: ${esc(o["Return Note"])}</div>`:""}</div><input type="checkbox" class="sel ck" value="${o.ID}" aria-label="Select"></div>
       <div class="row"><input class="rm" data-rm="${o.ID}" value="done" aria-label="Remarks"><button class="primary big" data-done="${o.ID}">✓ Done</button></div></div>`)||'<div class="empty">All jobs up to today are done. Well done!</div>'}`;
   wireSel();
+  $("rng").onchange=()=>{store("rng",$("rng").value);vTodo();};
+  ["rF","rT"].forEach(id=>$(id).onchange=()=>{store("rF",$("rF").value);store("rT",$("rT").value);vTodo();});
   $("view").onclick=async e=>{const b=e.target.closest("[data-done]");if(b)await step("done",[b.dataset.done],document.querySelector(`[data-rm="${b.dataset.done}"]`).value);
     if(e.target.id==="doneSel"){const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");await step("done",ids,"done");}};
 }
@@ -279,6 +285,10 @@ async function vVerify(){
     else if(b=e.target.closest("[data-ret]")){const v=rm(b.dataset.ret);if(!v||v==="ok")return say("Write in remarks why you are returning it, then press Return.","bad");await step("return",[b.dataset.ret],v);}
     else if(e.target.id==="verSel"){const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");await step("verify",ids,"ok");}};
 }
+function store(k,v){try{if(v===undefined)return localStorage.getItem("roster-"+k);localStorage.setItem("roster-"+k,v);}catch(e){return null;}}
+function todoRange(){const mode=store("rng")||"0";
+  if(mode==="c"){const f=store("rF")||today(),t=store("rT")||today();return {mode,from:f,to:t<f?f:t};}
+  const d=new Date();d.setDate(d.getDate()+(+mode>0?+mode-1:0));return {mode,from:"",to:iso(d)};}
 function cardsByDay(list,card){if(!list.length)return "";const g={};list.forEach(o=>(g[o.Date]=g[o.Date]||[]).push(o));
   return Object.keys(g).sort().map(d=>`<div class="daytitle">${d===today()?"Today":DAYS[new Date(d+"T00:00:00").getDay()]}, ${fmtDate(d)}</div><div class="cards">${g[d].map(card).join("")}</div>`).join("");}
 function wireSel(){const a=$("all");if(!a)return;const upd=()=>{const n=selected().length;if($("selN"))$("selN").textContent=n?n+" selected":"";};
