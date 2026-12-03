@@ -8,13 +8,13 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ink:#16243a; --muted:#5b6678; --paper:#f4f6f8; --card:#fff; --line:#d7dde5; --accent:#534AB7; --accent-ink:#fff;
+  --ink:#16243a; --muted:#5b6678; --paper:#f4f6f8; --card:#fff; --line:#d7dde5; --accent:var(--brand); --accent-ink:#fff;
   --pending:#a35a00; --pending-bg:#fff3e0; --checked:#1d4ed8; --checked-bg:#e8efff; --verified:#15803d; --verified-bg:#e7f6ec; --bad:#b42318;
   --display:"Fraunces",Georgia,serif; --body:"IBM Plex Sans","Segoe UI",Arial,sans-serif; color-scheme:light;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#AFA9EC;--accent-ink:#26215C;
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:var(--brand);--accent-ink:#fff;
   --pending:#f0b35a;--pending-bg:#2d2414;--checked:#8ab4ff;--checked-bg:#16233d;--verified:#5bc58a;--verified-bg:#12291b;--bad:#f07a70;color-scheme:dark}}
-:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#AFA9EC;--accent-ink:#26215C;
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:var(--brand);--accent-ink:#fff;
   --pending:#f0b35a;--pending-bg:#2d2414;--checked:#8ab4ff;--checked-bg:#16233d;--verified:#5bc58a;--verified-bg:#12291b;--bad:#f07a70;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -79,7 +79,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 }
 .printhead{display:none;font-weight:600}
 body{padding-bottom:76px}
-header.app{display:block;background:#534AB7;color:#fff;border:0;padding:14px 18px 18px}
+header.app{display:block;background:var(--brand);color:#fff;border:0;padding:14px 18px 18px}
 header.app .back{color:#fff;opacity:.9}
 header.app h1{color:#fff;font:600 22px/1.2 var(--display)}
 header.app .sub{font-size:13px;opacity:.9;margin-top:2px}
@@ -100,8 +100,12 @@ main{max-width:1100px}
 .jc .row input{flex:1;padding:6px 10px}
 .jc .big{padding:9px 18px;font-weight:600;border-radius:10px}
 .jc .ck{width:20px;height:20px;margin:0}
-.daytitle{display:flex;justify-content:space-between;align-items:center;background:#534AB7;color:#fff;font-weight:600;font-size:15px;padding:9px 14px;border-radius:10px;margin:14px 0 2px;position:sticky;top:0;z-index:3}
-.daytitle.today{background:#1D9E75}
+.daytitle{display:flex;justify-content:space-between;align-items:center;background:var(--brand);color:#fff;font-weight:600;font-size:15px;padding:9px 14px;border-radius:10px;margin:14px 0 2px;position:sticky;top:0;z-index:3}
+.daytitle.today{background:var(--brand2)}
+.swatches{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.swatches button{height:54px;border-radius:10px;color:#fff;font-size:12px;font-weight:600;border:3px solid transparent}
+.swatches button[aria-pressed="true"]{border-color:var(--ink)}
+.modes{display:flex;gap:6px}.modes button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
 .daytitle .n{font-size:12.5px;font-weight:500;opacity:.9}
 .status.Done{color:var(--checked);background:var(--checked-bg)}
 .ret{color:var(--bad);font-size:12px;font-weight:600}
@@ -116,12 +120,18 @@ table.tpl{min-width:760px}
 td.ck,th.ck{width:30px;text-align:center}
 td.ck input,th.ck input{width:auto}
 </style>
+<script>
+(function(){var T={purple:["#534AB7","#1D9E75"],teal:["#0F6E56","#185FA5"],blue:["#185FA5","#3B6D11"],green:["#3B6D11","#BA7517"],orange:["#B85C12","#0F6E56"],red:["#A32D2D","#185FA5"],pink:["#993556","#0F6E56"],dark:["#2C2C2A","#1D9E75"]};
+var k="purple",m="auto";try{k=localStorage.getItem("rb-colour")||k;m=localStorage.getItem("rb-mode")||m;}catch(e){}
+var c=T[k]||T.purple,r=document.documentElement;r.style.setProperty("--brand",c[0]);r.style.setProperty("--brand2",c[1]);if(m!=="auto")r.setAttribute("data-theme",m);
+window.RB_THEMES=T;})();
+</script>
 <script src="../auth.js?v=1"></script>
 <script>RBAuth.guard("roster");</script>
 </head>
 <body>
 <header class="app">
-  <div class="top"><a href="../" class="back">← Dashboard</a><span><span id="whoRole" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" id="btnLogout">Sign out</button></span></div>
+  <div class="top"><a href="../" class="back">← Dashboard</a><span><span id="whoRole" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" id="btnTheme" aria-label="Colour scheme">🎨 Colours</button> <button type="button" id="btnLogout">Sign out</button></span></div>
   <h1>Salam, <span id="whoName"></span></h1>
   <div class="sub" id="hSub">Mali &amp; House Cleaning Roster</div>
 </header>
@@ -396,6 +406,18 @@ function editDlg(o){const f=$("dlgForm");
   if($("eX"))$("eX").onclick=()=>{$("dlg").close();step("delete",[o.ID]);};
   f.onsubmit=async e=>{e.preventDefault();try{await api("edit",{row:{ID:o.ID,Date:$("eD").value,Area:$("eA").value.trim(),Worker:$("eW").value.trim()}});$("dlg").close();say("Job updated.");vSchedule();}catch(err){$("eM").textContent=err.message;$("eM").className="msg show bad";}};
   $("dlg").showModal();}
+
+/* ---------- colour scheme ---------- */
+$("btnTheme").onclick=()=>{const f=$("dlgForm"),T=window.RB_THEMES;let k=localStorage.getItem("rb-colour")||"purple",m=localStorage.getItem("rb-mode")||"auto";
+  const names={purple:"Purple",teal:"Teal",blue:"Blue",green:"Green",orange:"Orange",red:"Maroon",pink:"Pink",dark:"Charcoal"};
+  const draw=()=>{f.innerHTML=`<h2>Colour scheme</h2><p class="hint">Pick the colours you like. They are saved on this device.</p>
+    <div class="swatches">${Object.keys(T).map(n=>`<button type="button" data-c="${n}" aria-pressed="${n===k}" style="background:linear-gradient(135deg,${T[n][0]} 60%,${T[n][1]} 60%)">${names[n]}</button>`).join("")}</div>
+    <p class="hint" style="margin-top:4px">Background</p><div class="modes">${[["auto","Automatic"],["light","Light"],["dark","Dark"]].map(([v,t])=>`<button type="button" data-m="${v}" aria-pressed="${v===m}">${t}</button>`).join("")}</div>
+    <div class="btns"><button type="submit" class="primary">Done</button></div>`;};
+  const apply=()=>{const r=document.documentElement;r.style.setProperty("--brand",T[k][0]);r.style.setProperty("--brand2",T[k][1]);if(m==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",m);
+    try{localStorage.setItem("rb-colour",k);localStorage.setItem("rb-mode",m);}catch(e){}};
+  draw();f.onclick=e=>{const b=e.target.closest("[data-c],[data-m]");if(!b)return;if(b.dataset.c)k=b.dataset.c;else m=b.dataset.m;apply();draw();};
+  f.onsubmit=e=>{e.preventDefault();$("dlg").close();};$("dlg").onclose=null;$("dlg").showModal();};
 
 /* ---------- start ---------- */
 $("whoName").textContent=USER.name;$("whoRole").textContent=ROLE[USER.role]||USER.role;
