@@ -323,19 +323,27 @@ async function vSchedule(){
   $("view").innerHTML=`<div class="panel"><div class="bar"><h3>${tabLabel()}: schedule for ${monthName(MONTH)}</h3>
     <div class="tools"><label style="display:flex;align-items:center;gap:6px">Month<input type="month" id="m" value="${MONTH}"></label>
     <select id="fs" aria-label="Status"><option value="">All</option>${["Pending","Done","Verified"].map(s=>`<option ${s===st?"selected":""}>${s}</option>`).join("")}</select>
+    <select id="rngA" aria-label="Show" style="width:auto">${[["m","Whole month"],["0","Today"],["3","Next 3 days"],["5","Next 5 days"],["7","Next week"],["c","Choose dates"]].map(([v,t])=>`<option value="${v}" ${v===(store("rngA")||"m")?"selected":""}>${t}</option>`).join("")}</select>
+    <span id="custA" style="display:${store("rngA")==="c"?"flex":"none"};gap:6px;align-items:center"><label style="display:flex;align-items:center;gap:4px">From<input type="date" id="aFr" value="${store("aFr")||today()}"></label><label style="display:flex;align-items:center;gap:4px">To<input type="date" id="aTo" value="${store("aTo")||today()}"></label></span>
     <button type="button" class="primary" id="gen">Create schedule from template</button><button type="button" id="add">+ Add jobs</button><button type="button" id="pr">Print</button></div></div>
     ${ROWS.length?"":`<p class="hint">No schedule for ${monthName(MONTH)} yet. Check the <b>Template</b> tab, then press <b>Create schedule from template</b>.</p>`}
     ${chips(ROWS)}
     <div class="tools"><button type="button" id="delSel">Delete selected</button><button type="button" id="undoSel">Undo last step on selected</button><span class="dim" id="selN"></span></div></div>
     <label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="all" style="width:auto"> Select all</label><div id="rb"></div>`;
-  const draw=()=>{const f=$("fs").value;$("view").dataset.st=f;const L=ROWS.filter(o=>!f||o.Status===f);
+  const inRange=o=>{const m=store("rngA")||"m";if(m==="m")return true;
+    if(m==="c"){const a=store("aFr")||today(),b=store("aTo")||a;return o.Date>=a&&o.Date<=b;}
+    const d=new Date();d.setDate(d.getDate()+(+m>0?+m-1:0));return o.Date>=today()&&o.Date<=iso(d);};
+  const draw=()=>{const f=$("fs").value;$("view").dataset.st=f;const L=ROWS.filter(o=>(!f||o.Status===f)&&inRange(o));
     $("rb").innerHTML=cardsByDay(L,o=>`<div class="jc"><div class="h"><div><div class="t">${esc(o.Area)}</div><div class="m">${esc(o.Worker)}</div>
       ${o["Return Note"]&&o.Status==="Pending"?`<div class="ret">Returned: ${esc(o["Return Note"])}</div>`:""}</div>
       <span style="display:flex;gap:8px;align-items:center"><span class="status ${esc(o.Status)}">${esc(o.Status)}</span><input type="checkbox" class="sel ck" value="${o.ID}" aria-label="Select"></span></div>
       ${o.Status!=="Pending"?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${stampCell(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}${stampCell(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Date)}</div>`:""}
       <div class="row no-print">${o.Status==="Pending"?`<button class="primary big" data-done="${o.ID}">✓ Done</button>`:""}${o.Status==="Done"?`<button class="primary big" data-ver="${o.ID}">✓ Verify</button>`:""}${o.Status!=="Verified"?`<button class="big" data-edit="${o.ID}">Edit</button>`:""}</div></div>`)||'<div class="empty">No jobs.</div>';
     wireSel();};
-  draw();$("fs").onchange=draw;$("m").onchange=()=>{MONTH=$("m").value||thisMonth();vSchedule();};$("pr").onclick=()=>{$("printHead").textContent=`${tabLabel()} · schedule · ${monthName(MONTH)}`;window.print();};
+  draw();$("fs").onchange=draw;
+  $("rngA").onchange=()=>{const v=$("rngA").value;store("rngA",v);$("custA").style.display=v==="c"?"flex":"none";if(v!=="m"&&v!=="c"&&MONTH!==thisMonth()){MONTH=thisMonth();return vSchedule();}draw();};
+  ["aFr","aTo"].forEach(id=>$(id).onchange=()=>{store(id,$(id).value);draw();});
+  $("m").onchange=()=>{MONTH=$("m").value||thisMonth();vSchedule();};$("pr").onclick=()=>{$("printHead").textContent=`${tabLabel()} · schedule · ${monthName(MONTH)}`;window.print();};
   $("gen").onclick=async()=>{if(!await ask(`Create the ${tabLabel()} schedule for ${monthName(MONTH)}?`,"One job for every area on its days, from the template. Jobs that already exist are not added twice."))return;
     try{const j=await api("generate",{month:MONTH});say(j.added?`${j.added} jobs added for ${monthName(MONTH)}.`:"Nothing new to add: the schedule already has every template job.");vSchedule();}catch(e){say(e.message,"bad");}};
   $("add").onclick=addJobsDlg;
