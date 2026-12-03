@@ -230,7 +230,7 @@ function demo(q){
 
 /* ---------- views per role ---------- */
 const VIEWS={admin:[["schedule","Month","📅"],["template","Template","📝"],["record","Record","📚"]],
-  supervisor:[["todo","Today","✅"],["schedule","Month","📅"],["template","Template","📝"],["record","Record","📚"]],hod:[["verify","To verify","🔍"],["record","Record","📚"]]};
+  supervisor:[["todo","Today","✅"],["template","Template","📝"]],hod:[["verify","To verify","🔍"],["record","Record","📚"]]};
 const myViews=()=>VIEWS[USER.role]||[["record","Record","📚"]];
 function drawViews(){$("views").innerHTML=myViews().map(([id,t,ic])=>`<button type="button" data-v="${id}" aria-pressed="${id===VIEW}"><span class="ic" aria-hidden="true">${ic}</span>${t}</button>`).join("");}
 $("views").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;VIEW=b.dataset.v;drawViews();render();});
@@ -365,7 +365,9 @@ async function vTemplate(){
   $("view").innerHTML=`<div class="panel"><h3>${tabLabel()}: template</h3>
     <p class="hint">Write each area once, with its worker and the days it is done. Every month, <b>Monthly schedule → Create schedule from template</b> makes the jobs for all dates. Changing the template does not change months already created.</p></div>
     <div class="tablewrap"><table class="tpl"><thead><tr><th>Area / work</th><th>Worker</th><th>Days</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
-    <div class="btns" style="justify-content:flex-start"><button type="button" id="addL">+ Add area</button><button type="button" class="primary" id="saveT">Save template</button></div>`;
+    <div class="btns" style="justify-content:flex-start"><button type="button" id="addL">+ Add area</button><button type="button" class="primary" id="saveT">Save template</button></div>
+    <div class="panel"><h3>Make the monthly schedule</h3><div class="tools"><label style="display:flex;align-items:center;gap:6px">Month<input type="month" id="gm" value="${MONTH}"></label><button type="button" class="primary" id="genT">Create schedule</button></div>
+    <p class="hint">Save the template first. Jobs that already exist for that month are not added twice.</p></div>`;
   const row=(l,i)=>{const on=d=>onDay(l.Days,"2024-01-"+pad(7+WD.indexOf(d)));
     return `<tr data-i="${i}"><td><input class="ta" value="${esc(l.Area)}" placeholder="e.g. RG Entrance Area"></td><td><input class="tw" value="${esc(l.Worker)}" placeholder="e.g. Yousaf"></td>
       <td><div class="daygrid">${WD.map(d=>`<label><input type="checkbox" value="${d}" ${on(d)?"checked":""}>${d}</label>`).join("")}</div></td><td><button type="button" data-rmL="${i}" aria-label="Remove">✕</button></td></tr>`;};
@@ -374,6 +376,8 @@ async function vTemplate(){
   const draw=()=>{$("tb").innerHTML=TPL.map(row).join("");};draw();
   $("addL").onclick=()=>{TPL=read();TPL.push({Area:"",Worker:TPL.length?TPL[TPL.length-1].Worker:"",Days:"All"});draw();document.querySelectorAll(".ta")[TPL.length-1].focus();};
   $("tb").onclick=e=>{const b=e.target.closest("[data-rmL]");if(!b)return;TPL=read();TPL.splice(+b.dataset.rml,1);draw();};
+  $("genT").onclick=async()=>{const m=$("gm").value;if(!m)return say("Pick a month.","bad");if(!await ask(`Create the ${tabLabel()} schedule for ${monthName(m)}?`,"One job for every area on its days, from the saved template."))return;
+    try{const j=await api("generate",{month:m});say(j.added?`${j.added} jobs added for ${monthName(m)}.`:"Nothing new to add: that month already has every template job.");}catch(e){say(e.message,"bad");}};
   $("saveT").onclick=async()=>{const L=read().filter(l=>l.Area);if(L.some(l=>!l.Days))return say("Tick at least one day for every area.","bad");
     try{await api("saveTemplate",{lines:L});TPL=L;say(`Template saved (${L.length} areas).`);}catch(e){say(e.message,"bad");}};
 }
