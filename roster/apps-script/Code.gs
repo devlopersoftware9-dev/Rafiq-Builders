@@ -2,24 +2,29 @@
  * Mali & House Cleaning Roster: Google Sheets backend (Google Apps Script web app).
  *
  * Setup (once):
- * 1. Make a new Google Sheet (or use your roster sheet). Extensions > Apps Script.
+ * 1. Make a new Google Sheet. Extensions > Apps Script.
  * 2. Replace the code with this file. Save.
  * 3. Run the function `setup` once (Run button) and allow access. It creates the sheets
- *    "Users", "Gardening" and "Cleaning" with the right headers and one admin user (PIN 1234).
+ *    Users, Gardening, Cleaning, Gardening Template and Cleaning Template.
+ *    (An older Gardening/Cleaning sheet with different columns is renamed "... (old)", nothing is deleted.)
  * 4. Deploy > New deployment > type "Web app". Execute as: Me. Who has access: Anyone.
- *    Copy the Web app URL and paste it into the roster page (Settings).
- * 5. Sign in to the dashboard with PIN 1234, open "Users & access", change the admin PIN and add users.
+ *    Copy the Web app URL and paste it on the dashboard under Settings.
+ * 5. Sign in to the dashboard with PIN 1234, open Settings, change the admin PIN and add users.
  *
- * Roles: admin (makes the schedule), supervisor (checks work), hod (verifies checked work).
- * Every change is checked against the user's PIN on the server, and times come from the server clock.
+ * How the roster works:
+ *  - Template sheets: one line per area: Area, Worker, Days (e.g. "Mon,Tue,Wed,Thu,Sat,Sun" or "All").
+ *  - Each month the admin clicks "Create schedule": one row per area per day goes into the Gardening/Cleaning sheet.
+ *  - Supervisor marks a job Done (time stamp) -> HOD verifies (time stamp) or returns it with a note.
+ *  - Verified rows are the main record. Nothing is ever overwritten by a new month.
+ * Roles: admin (schedule), supervisor (marks done), hod (verifies).
  */
 
 const TABS = ['Gardening', 'Cleaning'];
-const HEAD = ['ID', 'Work', 'Days', 'Start', 'Finish', 'Resource', 'Status',
-  'Checked By', 'Checked At', 'Checked Remarks', 'Verified By', 'Verified At', 'Verified Remarks',
-  'Created By', 'Created At', 'Updated At'];
+const HEAD = ['ID', 'Date', 'Area', 'Worker', 'Status', 'Done By', 'Done At', 'Done Remarks',
+  'Verified By', 'Verified At', 'Verified Remarks', 'Return Note', 'Created By', 'Created At'];
+const T_HEAD = ['Area', 'Worker', 'Days'];
 const USER_HEAD = ['Name', 'Role', 'PIN', 'Active', 'Access'];
-// Access: which tools the user may open, comma separated: cheque, vehicles, roster (or all). Admins can open everything.
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TZ = 'Asia/Karachi';
 
 function setup() {
@@ -29,16 +34,23 @@ function setup() {
   if (!u) {
     u = ss.insertSheet('Users');
     u.getRange(1, 1, 1, USER_HEAD.length).setValues([USER_HEAD]).setFontWeight('bold');
-    u.getRange(2, 1, 1, 5).setValues([['Admin', 'admin', '1234', 'yes', 'all']]);
     u.getRange('C:C').setNumberFormat('@');
+    u.getRange(2, 1, 1, 5).setValues([['Admin', 'admin', '1234', 'yes', 'all']]);
   }
   TABS.forEach(name => {
     let sh = ss.getSheetByName(name);
+    if (sh && sh.getLastRow() > 0 && sh.getRange(1, 2).getValue() !== 'Date') sh.setName(name + ' (old)'), sh = null;
     if (!sh) sh = ss.insertSheet(name);
     if (sh.getLastRow() === 0) {
       sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold').setBackground('#d9ead3');
       sh.setFrozenRows(1);
-      sh.getRange('D:E').setNumberFormat('yyyy-mm-dd');
+      sh.getRange('B:B').setNumberFormat('@');
+    }
+    let t = ss.getSheetByName(name + ' Template');
+    if (!t) {
+      t = ss.insertSheet(name + ' Template');
+      t.getRange(1, 1, 1, 3).setValues([T_HEAD]).setFontWeight('bold').setBackground('#fce5cd');
+      t.setFrozenRows(1);
     }
   });
 }
@@ -53,7 +65,7 @@ function doPost(e) {
 function handle_(q) {
   const lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000);
+    lock.waitLock(25000);
     const user = auth_(q.pin);
     if (!user) return out_({ ok: false, error: 'Wrong PIN' });
     switch (q.action) {
@@ -61,12 +73,17 @@ function handle_(q) {
       case 'users': need_(user, 'admin'); return out_({ ok: true, users: users_() });
       case 'saveUser': need_(user, 'admin'); saveUser_(q.user); return out_({ ok: true });
       case 'deleteUser': need_(user, 'admin'); if (q.name === user.name) throw new Error('You cannot delete yourself'); deleteUser_(q.name); return out_({ ok: true });
-      case 'list': return out_({ ok: true, rows: list_(q.tab, q.month), user: { name: user.name, role: user.role } });
-      case 'save': need_(user, 'admin'); return out_({ ok: true, row: save_(q.tab, q.row, user) });
-      case 'delete': need_(user, 'admin'); del_(q.tab, q.id); return out_({ ok: true });
-      case 'check': need_(user, 'supervisor', 'admin'); return out_({ ok: true, row: check_(q.tab, q.id, q.remarks, user) });
-      case 'verify': need_(user, 'hod', 'admin'); return out_({ ok: true, row: verify_(q.tab, q.id, q.remarks, user) });
-      case 'undo': need_(user, 'admin'); return out_({ ok: true, row: undo_(q.tab, q.id, q.step) });
+      case 'list': return out_({ ok: true, rows: list_(q.tab, q) });
+      case 'template': return out_({ ok: true, lines: template_(q.tab) });
+      case 'saveTemplate': need_(user, 'admin'); saveTemplate_(q.tab, q.lines); return out_({ ok: true });
+      case 'addJobs': need_(user, 'admin'); return out_({ ok: true, added: addJobs_(q.tab, q.lines, q.from, q.to, user) });
+      case 'generate': need_(user, 'admin'); return out_({ ok: true, added: generate_(q.tab, q.month, user) });
+      case 'edit': need_(user, 'admin'); return out_({ ok: true, row: edit_(q.tab, q.row) });
+      case 'delete': need_(user, 'admin'); return out_({ ok: true, deleted: del_(q.tab, q.ids) });
+      case 'done': need_(user, 'supervisor', 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'done', q.remarks, user) });
+      case 'verify': need_(user, 'hod', 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'verify', q.remarks, user) });
+      case 'return': need_(user, 'hod', 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'return', q.remarks, user) });
+      case 'undo': need_(user, 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'undo', '', user) });
       default: return out_({ ok: false, error: 'Unknown action' });
     }
   } catch (err) {
@@ -80,8 +97,7 @@ function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).set
 
 function auth_(pin) {
   if (!pin) return null;
-  const sh = SpreadsheetApp.getActive().getSheetByName('Users');
-  const v = sh.getDataRange().getValues();
+  const v = usersSheet_().getDataRange().getValues();
   for (let i = 1; i < v.length; i++) {
     const active = String(v[i][3] || 'yes').toLowerCase() !== 'no';
     if (active && String(v[i][2]).trim() === String(pin).trim())
@@ -93,74 +109,111 @@ function need_(user, ...roles) { if (roles.indexOf(user.role) < 0) throw new Err
 
 function sheet_(tab) {
   if (TABS.indexOf(tab) < 0) throw new Error('Unknown tab');
-  return SpreadsheetApp.getActive().getSheetByName(tab);
+  const sh = SpreadsheetApp.getActive().getSheetByName(tab);
+  if (!sh) throw new Error('Run setup first');
+  return sh;
 }
 function now_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); }
-function day_(v) {
-  if (!v) return '';
-  if (v instanceof Date) return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
-  return String(v).slice(0, 10);
-}
+function today_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function day_(v) { return !v ? '' : v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v).slice(0, 10); }
 function rowObj_(r) {
   const o = {};
-  HEAD.forEach((h, i) => { o[h] = (h === 'Start' || h === 'Finish') ? day_(r[i]) : (r[i] instanceof Date ? Utilities.formatDate(r[i], TZ, 'yyyy-MM-dd HH:mm') : r[i]); });
+  HEAD.forEach((h, i) => { o[h] = h === 'Date' ? day_(r[i]) : (r[i] instanceof Date ? Utilities.formatDate(r[i], TZ, 'yyyy-MM-dd HH:mm') : r[i]); });
   return o;
+}
+function all_(sh) {
+  const n = sh.getLastRow();
+  return n < 2 ? [] : sh.getRange(2, 1, n - 1, HEAD.length).getValues().map(rowObj_);
+}
+function rowArr_(o) { return HEAD.map(h => o[h] === undefined ? '' : o[h]); }
+
+function list_(tab, q) {
+  const t = today_();
+  return all_(sheet_(tab)).filter(o => o.ID &&
+    (!q.month || o.Date.slice(0, 7) === q.month) &&
+    (!q.status || o.Status === q.status) &&
+    (!q.upToToday || o.Date <= t));
+}
+
+function tSheet_(tab) { sheet_(tab); return SpreadsheetApp.getActive().getSheetByName(tab + ' Template'); }
+function template_(tab) {
+  const sh = tSheet_(tab), n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, 3).getValues().filter(r => r[0]).map(r => ({ Area: String(r[0]), Worker: String(r[1]), Days: String(r[2] || 'All') }));
+}
+function saveTemplate_(tab, lines) {
+  const sh = tSheet_(tab), n = sh.getLastRow();
+  if (n > 1) sh.getRange(2, 1, n - 1, 3).clearContent();
+  const rows = (lines || []).filter(l => l && l.Area).map(l => [String(l.Area).trim(), String(l.Worker || '').trim(), String(l.Days || 'All')]);
+  if (rows.length) sh.getRange(2, 1, rows.length, 3).setValues(rows);
+}
+function onDay_(days, date) {
+  const s = String(days || 'All');
+  if (/^all$/i.test(s.trim())) return true;
+  return s.split(',').map(x => x.trim().slice(0, 3).toLowerCase()).indexOf(DAYS[new Date(date + 'T00:00:00Z').getUTCDay()].toLowerCase()) >= 0;
+}
+function dates_(from, to) {
+  const out = []; let d = new Date(from + 'T00:00:00Z'); const end = new Date(to + 'T00:00:00Z');
+  if (isNaN(d) || isNaN(end) || end < d) throw new Error('Check the dates');
+  while (d <= end && out.length < 400) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); }
+  return out;
+}
+// Adds one job per line per matching day; skips a job that already exists for the same date and area.
+function addJobs_(tab, lines, from, to, user) {
+  const sh = sheet_(tab), have = {};
+  all_(sh).forEach(o => { have[o.Date + '|' + String(o.Area).toLowerCase()] = 1; });
+  const rows = [], stamp = now_();
+  dates_(from, to).forEach(d => (lines || []).forEach(l => {
+    if (!l.Area || !onDay_(l.Days, d)) return;
+    const k = d + '|' + String(l.Area).toLowerCase();
+    if (have[k]) return; have[k] = 1;
+    rows.push(rowArr_({ ID: Utilities.getUuid().slice(0, 8), Date: d, Area: l.Area, Worker: l.Worker || '', Status: 'Pending', 'Created By': user.name, 'Created At': stamp }));
+  }));
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setValues(rows);
+  return rows.length;
+}
+function generate_(tab, month, user) {
+  if (!/^\d{4}-\d{2}$/.test(month || '')) throw new Error('Pick a month');
+  const lines = template_(tab);
+  if (!lines.length) throw new Error('The template is empty. Add areas to the template first.');
+  const last = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate();
+  return addJobs_(tab, lines, month + '-01', month + '-' + String(last).padStart(2, '0'), user);
 }
 function find_(sh, id) {
   const ids = sh.getRange(1, 1, sh.getLastRow(), 1).getValues();
   for (let i = 1; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return i + 1;
-  throw new Error('Row not found');
+  return 0;
 }
-function read_(sh, r) { return rowObj_(sh.getRange(r, 1, 1, HEAD.length).getValues()[0]); }
-function write_(sh, r, o) { sh.getRange(r, 1, 1, HEAD.length).setValues([HEAD.map(h => o[h] === undefined ? '' : o[h])]); }
-
-function list_(tab, month) {
-  const sh = sheet_(tab), n = sh.getLastRow();
-  if (n < 2) return [];
-  return sh.getRange(2, 1, n - 1, HEAD.length).getValues().map(rowObj_)
-    .filter(o => o.ID && (!month || String(o.Start).slice(0, 7) === month || String(o.Finish).slice(0, 7) === month));
+function edit_(tab, row) {
+  const sh = sheet_(tab), r = find_(sh, row && row.ID);
+  if (!r) throw new Error('Job not found');
+  const o = rowObj_(sh.getRange(r, 1, 1, HEAD.length).getValues()[0]);
+  if (o.Status === 'Verified') throw new Error('Verified work cannot be changed');
+  Object.assign(o, { Date: day_(row.Date) || o.Date, Area: row.Area || o.Area, Worker: row.Worker == null ? o.Worker : row.Worker });
+  sh.getRange(r, 1, 1, HEAD.length).setValues([rowArr_(o)]);
+  return o;
 }
-
-function save_(tab, row, user) {
-  const sh = sheet_(tab);
-  if (!row || !row.Work || !row.Start) throw new Error('Work and Start date are required');
-  const start = day_(row.Start), finish = day_(row.Finish || row.Start);
-  if (finish < start) throw new Error('Finish date is before the start date');
-  const days = Math.round((new Date(finish) - new Date(start)) / 86400000) + 1;
-  if (row.ID) {
-    const r = find_(sh, row.ID), o = read_(sh, r);
-    if (o.Status === 'Verified') throw new Error('Verified work cannot be changed');
-    Object.assign(o, { Work: row.Work, Start: start, Finish: finish, Days: days, Resource: Number(row.Resource) || 0, 'Updated At': now_() });
-    write_(sh, r, o); return read_(sh, r);
-  }
-  const o = { ID: Utilities.getUuid().slice(0, 8), Work: row.Work, Days: days, Start: start, Finish: finish,
-    Resource: Number(row.Resource) || 0, Status: 'Pending', 'Created By': user.name, 'Created At': now_() };
-  sh.appendRow(HEAD.map(h => o[h] === undefined ? '' : o[h]));
-  return read_(sh, sh.getLastRow());
+function del_(tab, ids) {
+  const sh = sheet_(tab); let n = 0;
+  const rows = (ids || []).map(id => find_(sh, id)).filter(r => r).sort((a, b) => b - a);
+  rows.forEach(r => { if (sh.getRange(r, 5).getValue() === 'Pending') { sh.deleteRow(r); n++; } });
+  return n;
 }
-function del_(tab, id) {
-  const sh = sheet_(tab), r = find_(sh, id), o = read_(sh, r);
-  if (o.Status !== 'Pending') throw new Error('Only pending work can be deleted');
-  sh.deleteRow(r);
-}
-function check_(tab, id, remarks, user) {
-  const sh = sheet_(tab), r = find_(sh, id), o = read_(sh, r);
-  if (o.Status !== 'Pending') throw new Error('This work is already ' + o.Status.toLowerCase());
-  Object.assign(o, { Status: 'Checked', 'Checked By': user.name, 'Checked At': now_(), 'Checked Remarks': remarks || '' });
-  write_(sh, r, o); return read_(sh, r);
-}
-function verify_(tab, id, remarks, user) {
-  const sh = sheet_(tab), r = find_(sh, id), o = read_(sh, r);
-  if (o.Status !== 'Checked') throw new Error(o.Status === 'Pending' ? 'The supervisor has not checked this work yet' : 'Already verified');
-  Object.assign(o, { Status: 'Verified', 'Verified By': user.name, 'Verified At': now_(), 'Verified Remarks': remarks || '' });
-  write_(sh, r, o); return read_(sh, r);
-}
-function undo_(tab, id, step) {
-  const sh = sheet_(tab), r = find_(sh, id), o = read_(sh, r);
-  if (step === 'verify' && o.Status === 'Verified') Object.assign(o, { Status: 'Checked', 'Verified By': '', 'Verified At': '', 'Verified Remarks': '' });
-  else if (step === 'check' && o.Status === 'Checked') Object.assign(o, { Status: 'Pending', 'Checked By': '', 'Checked At': '', 'Checked Remarks': '' });
-  else throw new Error('Nothing to undo');
-  write_(sh, r, o); return read_(sh, r);
+function stepMany_(tab, ids, step, remarks, user) {
+  const sh = sheet_(tab), stamp = now_(); let n = 0;
+  (ids || []).forEach(id => {
+    const r = find_(sh, id); if (!r) return;
+    const o = rowObj_(sh.getRange(r, 1, 1, HEAD.length).getValues()[0]);
+    if (step === 'done' && o.Status === 'Pending') Object.assign(o, { Status: 'Done', 'Done By': user.name, 'Done At': stamp, 'Done Remarks': remarks || '' });
+    else if (step === 'verify' && o.Status === 'Done') Object.assign(o, { Status: 'Verified', 'Verified By': user.name, 'Verified At': stamp, 'Verified Remarks': remarks || '' });
+    else if (step === 'return' && o.Status === 'Done') Object.assign(o, { Status: 'Pending', 'Done By': '', 'Done At': '', 'Done Remarks': '', 'Return Note': user.name + ', ' + stamp + ': ' + (remarks || 'returned') });
+    else if (step === 'undo' && o.Status === 'Verified') Object.assign(o, { Status: 'Done', 'Verified By': '', 'Verified At': '', 'Verified Remarks': '' });
+    else if (step === 'undo' && o.Status === 'Done') Object.assign(o, { Status: 'Pending', 'Done By': '', 'Done At': '', 'Done Remarks': '' });
+    else return;
+    sh.getRange(r, 1, 1, HEAD.length).setValues([rowArr_(o)]); n++;
+  });
+  if (!n) throw new Error('Nothing changed (the job may already be done or verified)');
+  return n;
 }
 
 function usersSheet_() { return SpreadsheetApp.getActive().getSheetByName('Users'); }
