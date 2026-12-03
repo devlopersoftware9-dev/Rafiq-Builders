@@ -209,11 +209,11 @@ function demo(q){
   switch(q.action){
     case "list":return {ok:true,rows:T.filter(o=>(!q.month||o.Date.slice(0,7)===q.month)&&(!q.status||o.Status===q.status)&&(!q.upToToday||o.Date<=today())).map(o=>Object.assign({},o))};
     case "template":return {ok:true,lines:D.tpl[q.tab].map(l=>Object.assign({},l))};
-    case "saveTemplate":need("admin");D.tpl[q.tab]=(q.lines||[]).filter(l=>l.Area);return out({});
-    case "addJobs":need("admin");return out({added:dAdd(D,q.tab,q.lines,q.from,q.to,u)});
-    case "generate":{need("admin");if(!D.tpl[q.tab].length)throw new Error("The template is empty. Add areas to the template first.");return out({added:dAdd(D,q.tab,D.tpl[q.tab],q.month+"-01",lastDay(q.month),u)});}
-    case "edit":{need("admin");const o=T.find(x=>x.ID===q.row.ID);if(!o)throw new Error("Job not found");if(o.Status==="Verified")throw new Error("Verified work cannot be changed");Object.assign(o,{Date:q.row.Date||o.Date,Area:q.row.Area||o.Area,Worker:q.row.Worker});return out({row:o});}
-    case "delete":{need("admin");let n=0;q.ids.forEach(id=>{const i=T.findIndex(x=>x.ID===id&&x.Status==="Pending");if(i>=0){T.splice(i,1);n++;}});return out({deleted:n});}
+    case "saveTemplate":need("admin","supervisor");D.tpl[q.tab]=(q.lines||[]).filter(l=>l.Area);return out({});
+    case "addJobs":need("admin","supervisor");return out({added:dAdd(D,q.tab,q.lines,q.from,q.to,u)});
+    case "generate":{need("admin","supervisor");if(!D.tpl[q.tab].length)throw new Error("The template is empty. Add areas to the template first.");return out({added:dAdd(D,q.tab,D.tpl[q.tab],q.month+"-01",lastDay(q.month),u)});}
+    case "edit":{need("admin","supervisor");const o=T.find(x=>x.ID===q.row.ID);if(!o)throw new Error("Job not found");if(o.Status==="Verified")throw new Error("Verified work cannot be changed");Object.assign(o,{Date:q.row.Date||o.Date,Area:q.row.Area||o.Area,Worker:q.row.Worker});return out({row:o});}
+    case "delete":{need("admin","supervisor");let n=0;q.ids.forEach(id=>{const i=T.findIndex(x=>x.ID===id&&x.Status==="Pending");if(i>=0){T.splice(i,1);n++;}});return out({deleted:n});}
     case "done":case "verify":case "return":case "undo":{
       if(q.action==="done")need("supervisor","admin");else if(q.action==="undo")need("admin");else need("hod","admin");
       const st=stampNow();let n=0;q.ids.forEach(id=>{const o=T.find(x=>x.ID===id);if(!o)return;
@@ -230,7 +230,7 @@ function demo(q){
 
 /* ---------- views per role ---------- */
 const VIEWS={admin:[["schedule","Month","📅"],["template","Template","📝"],["record","Record","📚"]],
-  supervisor:[["todo","Today","✅"],["record","Record","📚"]],hod:[["verify","To verify","🔍"],["record","Record","📚"]]};
+  supervisor:[["todo","Today","✅"],["schedule","Month","📅"],["template","Template","📝"],["record","Record","📚"]],hod:[["verify","To verify","🔍"],["record","Record","📚"]]};
 const myViews=()=>VIEWS[USER.role]||[["record","Record","📚"]];
 function drawViews(){$("views").innerHTML=myViews().map(([id,t,ic])=>`<button type="button" data-v="${id}" aria-pressed="${id===VIEW}"><span class="ic" aria-hidden="true">${ic}</span>${t}</button>`).join("");}
 $("views").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;VIEW=b.dataset.v;drawViews();render();});
@@ -334,7 +334,7 @@ async function vSchedule(){
     <button type="button" class="primary" id="gen">Create schedule from template</button><button type="button" id="add">+ Add jobs</button><button type="button" id="pr">Print</button></div></div>
     ${ROWS.length?"":`<p class="hint">No schedule for ${monthName(MONTH)} yet. Check the <b>Template</b> tab, then press <b>Create schedule from template</b>.</p>`}
     ${chips(ROWS)}
-    <div class="tools"><button type="button" id="delSel">Delete selected</button><button type="button" id="undoSel">Undo last step on selected</button><span class="dim" id="selN"></span></div></div>
+    <div class="tools"><button type="button" id="delSel">Delete selected</button>${USER.role==="admin"?`<button type="button" id="undoSel">Undo last step on selected</button>`:""}<span class="dim" id="selN"></span></div></div>
     <label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="all" style="width:auto"> Select all</label><div id="rb"></div>`;
   const inRange=o=>{const m=store("rngA")||"m";if(m==="m")return true;
     if(m==="c"){const a=store("aFr")||today(),b=store("aTo")||a;return o.Date>=a&&o.Date<=b;}
@@ -354,7 +354,7 @@ async function vSchedule(){
     try{const j=await api("generate",{month:MONTH});say(j.added?`${j.added} jobs added for ${monthName(MONTH)}.`:"Nothing new to add: the schedule already has every template job.");vSchedule();}catch(e){say(e.message,"bad");}};
   $("add").onclick=addJobsDlg;
   $("delSel").onclick=async()=>{const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");if(await ask(`Delete ${ids.length} job(s)?`,"Only pending jobs are deleted; done and verified work is kept."))step("delete",ids);};
-  $("undoSel").onclick=async()=>{const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");if(await ask(`Undo the last step on ${ids.length} job(s)?`,"Verified goes back to Done, Done goes back to Pending."))step("undo",ids);};
+  if($("undoSel"))$("undoSel").onclick=async()=>{const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");if(await ask(`Undo the last step on ${ids.length} job(s)?`,"Verified goes back to Done, Done goes back to Pending."))step("undo",ids);};
   $("view").onclick=async e=>{let b;if(b=e.target.closest("[data-done]"))step("done",[b.dataset.done],"done");else if(b=e.target.closest("[data-ver]"))step("verify",[b.dataset.ver],"ok");else if(b=e.target.closest("[data-edit]"))editDlg(ROWS.find(o=>o.ID===b.dataset.edit));};
 }
 

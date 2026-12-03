@@ -75,11 +75,11 @@ function handle_(q) {
       case 'deleteUser': need_(user, 'admin'); if (q.name === user.name) throw new Error('You cannot delete yourself'); deleteUser_(q.name); return out_({ ok: true });
       case 'list': return out_({ ok: true, rows: list_(q.tab, q) });
       case 'template': return out_({ ok: true, lines: template_(q.tab) });
-      case 'saveTemplate': need_(user, 'admin'); saveTemplate_(q.tab, q.lines); return out_({ ok: true });
-      case 'addJobs': need_(user, 'admin'); return out_({ ok: true, added: addJobs_(q.tab, q.lines, q.from, q.to, user) });
-      case 'generate': need_(user, 'admin'); return out_({ ok: true, added: generate_(q.tab, q.month, user) });
-      case 'edit': need_(user, 'admin'); return out_({ ok: true, row: edit_(q.tab, q.row) });
-      case 'delete': need_(user, 'admin'); return out_({ ok: true, deleted: del_(q.tab, q.ids) });
+      case 'saveTemplate': need_(user, 'admin', 'supervisor'); saveTemplate_(q.tab, q.lines); return out_({ ok: true });
+      case 'addJobs': need_(user, 'admin', 'supervisor'); return out_({ ok: true, added: addJobs_(q.tab, q.lines, q.from, q.to, user) });
+      case 'generate': need_(user, 'admin', 'supervisor'); return out_({ ok: true, added: generate_(q.tab, q.month, user) });
+      case 'edit': need_(user, 'admin', 'supervisor'); return out_({ ok: true, row: edit_(q.tab, q.row) });
+      case 'delete': need_(user, 'admin', 'supervisor'); return out_({ ok: true, deleted: del_(q.tab, q.ids) });
       case 'done': need_(user, 'supervisor', 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'done', q.remarks, user) });
       case 'verify': need_(user, 'hod', 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'verify', q.remarks, user) });
       case 'return': need_(user, 'hod', 'admin'); return out_({ ok: true, n: stepMany_(q.tab, q.ids, 'return', q.remarks, user) });
