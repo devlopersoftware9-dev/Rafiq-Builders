@@ -5,6 +5,8 @@ Tools dashboard: https://devlopersoftware9-dev.github.io/Rafiq-Builders/
 | Tool | Folder | Link |
 |---|---|---|
 | Cheque Printer | `cheque-printer/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/cheque-printer/ |
+| Mali & House Cleaning Roster | `roster/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/roster/ |
+| All Vehicles (placeholder) | `vehicles/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vehicles/ |
 
 ### Adding a new tool
 1. Create a folder for it (e.g. `bank-reconciliation/`) with its own `index.html`.
@@ -79,3 +81,12 @@ When you change `banks.js` or `cheque-reader.js`, bump the `?v=` number on their
 
 Layouts and the register are saved in the browser (localStorage). Use **Layout file save karein** to back up the layouts or move them to another PC.
 
+
+## Mali & House Cleaning Roster
+Monthly Gardening and Cleaning schedule. Admin adds work (work, start/finish date, workers);
+the supervisor marks it **Checked** and the HOD marks it **Verified**. Each step stores who did it and
+the server date and time, plus remarks. Late checks (after the finish date) are flagged.
+
+Data is kept in a Google Sheet through a Google Apps Script web app (`roster/apps-script/Code.gs`,
+setup steps at the top of that file). Users and PINs are in the sheet's *Users* tab (roles: admin,
+supervisor, hod). Without a connected sheet the page runs in demo mode (PINs 1234 / 1111 / 2222).

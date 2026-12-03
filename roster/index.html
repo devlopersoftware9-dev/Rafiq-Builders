@@ -3,43 +3,331 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mali &amp; House Cleaning Roster · Rafiq Builders</title>
+<title>Mali & House Cleaning Roster · Rafiq Builders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--accent:#0f5c7a;color-scheme:light}
-@media (prefers-color-scheme: dark){:root{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#4fb3d6;color-scheme:dark}}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "IBM Plex Sans",Arial,sans-serif}
-main{max-width:900px;margin:0 auto;padding:28px 24px}
-a{color:var(--accent);text-decoration:none;font-size:13px}
-h1{font:600 28px/1.2 Fraunces,Georgia,serif;margin:6px 0}
-.tabs{display:flex;gap:6px;margin-top:18px;border-bottom:1px solid var(--line)}
-.tabs button{font:500 14px inherit;font-family:inherit;padding:9px 16px;border:1px solid transparent;border-bottom:none;border-radius:8px 8px 0 0;background:none;color:var(--muted);cursor:pointer;margin-bottom:-1px}
-.tabs button[aria-selected="true"]{background:var(--card);color:var(--ink);border-color:var(--line);font-weight:600}
-.tabs button:focus-visible{outline:2px solid var(--accent)}
-.panel[hidden]{display:none}
-.box{margin-top:20px;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:28px;color:var(--muted)}
+:root{
+  /* Layout: header, then tabs + month bar, summary chips, the roster table; dialogs for login, add/edit, check/verify. */
+  --ink:#16243a; --muted:#5b6678; --paper:#f4f6f8; --card:#fff; --line:#d7dde5; --accent:#0f5c7a; --accent-ink:#fff;
+  --pending:#a35a00; --pending-bg:#fff3e0; --checked:#1d4ed8; --checked-bg:#e8efff; --verified:#15803d; --verified-bg:#e7f6ec; --bad:#b42318;
+  --display:"Fraunces",Georgia,serif; --body:"IBM Plex Sans","Segoe UI",Arial,sans-serif; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#4fb3d6;--accent-ink:#06202b;
+  --pending:#f0b35a;--pending-bg:#2d2414;--checked:#8ab4ff;--checked-bg:#16233d;--verified:#5bc58a;--verified-bg:#12291b;--bad:#f07a70;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#4fb3d6;--accent-ink:#06202b;
+  --pending:#f0b35a;--pending-bg:#2d2414;--checked:#8ab4ff;--checked-bg:#16233d;--verified:#5bc58a;--verified-bg:#12291b;--bad:#f07a70;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--paper);position:sticky;top:0;z-index:5}
+.back{color:var(--accent);text-decoration:none;font-size:13px}
+h1{font:600 22px/1.15 var(--display);margin:2px 0 0}
+.who{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.who b{color:var(--ink)}
+main{padding:14px 18px 30px;max-width:1400px;margin:0 auto;display:grid;gap:12px}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:7px 10px;width:100%}
+label{display:grid;gap:3px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.tabs{display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:3px}
+.tabs button{border:none;background:none;padding:7px 16px;border-radius:7px;font-weight:500;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input[type=month],.tools select{width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:9px;padding:6px 12px;font-size:12.5px;color:var(--muted)}
+.chip b{font-size:16px;color:var(--ink);margin-right:4px;font-variant-numeric:tabular-nums}
+.chip.p b{color:var(--pending)}.chip.c b{color:var(--checked)}.chip.v b{color:var(--verified)}
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1000px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--paper);position:sticky;top:0}
+td.num{text-align:center;font-variant-numeric:tabular-nums}
+.work{font-weight:600}
+.dim{color:var(--muted);font-size:12px}
+.status{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;font-weight:600}
+.status.Pending{color:var(--pending);background:var(--pending-bg)}
+.status.Checked{color:var(--checked);background:var(--checked-bg)}
+.status.Verified{color:var(--verified);background:var(--verified-bg)}
+.late{color:var(--bad);font-size:11.5px;font-weight:600}
+.stamp{font-size:12px}
+.stamp .by{font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:5px}
+.acts button{padding:4px 9px;font-size:12.5px}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.msg{font-size:13px;padding:8px 12px;border-radius:8px;display:none}
+.msg.show{display:block}.msg.ok{background:var(--verified-bg);color:var(--verified)}.msg.bad{background:#fde8e6;color:var(--bad)}
+.demo{background:var(--pending-bg);color:var(--pending);border-radius:8px;padding:8px 12px;font-size:13px}
+dialog{border:none;border-radius:12px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,30,.5)}
+.dlg{display:grid;gap:12px;padding:18px}
+.dlg h2{margin:0;font:600 18px/1.2 var(--display)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.hint{font-size:12.5px;color:var(--muted);margin:0}
+.loginbox{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px}
+.loginbox input{font-size:20px;letter-spacing:.3em;text-align:center}
+[hidden]{display:none!important}
+@media print{
+  header .who,.tools,.tabs,.acts,.no-print,#msg{display:none!important}
+  body{background:#fff}.tablewrap{border:none}table{min-width:0}th{position:static}
+  .printhead{display:block!important}
+}
+.printhead{display:none;font-weight:600}
 </style>
 </head>
 <body>
-<main>
-  <a href="../">← Dashboard</a>
-  <h1>Mali &amp; House Cleaning Roster</h1>
-  <div class="tabs" role="tablist">
-    <button role="tab" id="t-garden" aria-controls="p-garden" aria-selected="true">Mali (Gardening)</button>
-    <button role="tab" id="t-clean" aria-controls="p-clean" aria-selected="false">Cleaning</button>
+<header>
+  <div>
+    <a href="../" class="back">← Dashboard</a>
+    <h1>Mali &amp; House Cleaning Roster</h1>
   </div>
-  <section class="panel" id="p-garden" role="tabpanel" aria-labelledby="t-garden">
-    <div class="box" style="margin-top:0;border-top-left-radius:0">Gardening roster: coming soon.</div>
-  </section>
-  <section class="panel" id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
-    <div class="box" style="margin-top:0;border-top-left-radius:0">Cleaning roster: coming soon.</div>
-  </section>
-<script>
-(function(){const tabs=[["t-garden","p-garden","gardening"],["t-clean","p-clean","cleaning"]];
-function show(name){tabs.forEach(([t,p,n])=>{const on=n===name;document.getElementById(t).setAttribute("aria-selected",on);document.getElementById(p).hidden=!on;});}
-tabs.forEach(([t,p,n])=>document.getElementById(t).addEventListener("click",()=>{history.replaceState(null,"","#"+n);show(n);}));
-show(location.hash==="#cleaning"?"cleaning":"gardening");})();
-</script>
+  <div class="who" id="who" hidden><span>Signed in as <b id="whoName"></b> (<span id="whoRole"></span>)</span>
+    <button type="button" id="btnSettings">Settings</button><button type="button" id="btnLogout">Sign out</button></div>
+</header>
+
+<section class="loginbox" id="loginView" aria-label="Sign in">
+  <h2 style="margin:0;font:600 20px var(--display)">Sign in</h2>
+  <p class="hint">Enter your PIN. Your role (admin, supervisor or HOD) decides what you can do.</p>
+  <label for="pin">PIN<input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></label>
+  <button class="primary" id="btnLogin" type="button">Sign in</button>
+  <div class="msg" id="loginMsg" role="status"></div>
+  <p class="hint" id="demoNote"></p>
+  <button type="button" id="btnSettings2">Settings (Google Sheet link)</button>
+</section>
+
+<main id="appView" hidden>
+  <div class="demo" id="demoBanner" hidden>Demo mode: this data is only an example and is not saved. Ask the admin to connect the Google Sheet in Settings.</div>
+  <div class="bar">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-Gardening" aria-selected="true">Mali (Gardening)</button>
+      <button role="tab" id="tab-Cleaning" aria-selected="false">Cleaning</button>
+    </div>
+    <div class="tools">
+      <label for="month" style="display:flex;align-items:center;gap:6px">Month<input type="month" id="month"></label>
+      <select id="filter" aria-label="Show"><option value="">All work</option><option>Pending</option><option>Checked</option><option>Verified</option></select>
+      <button type="button" id="btnReload">Refresh</button>
+      <button type="button" id="btnPrint">Print</button>
+      <button type="button" class="primary" id="btnAdd" hidden>+ Add work</button>
+    </div>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+  <div class="printhead" id="printHead"></div>
+  <div class="chips" id="chips"></div>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Work</th><th>Days</th><th>Start</th><th>Finish</th><th>Workers</th><th>Status</th><th>Checked by supervisor</th><th>Verified by HOD</th><th class="no-print">Action</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
 </main>
+
+<dialog id="editDlg" aria-label="Work">
+  <form class="dlg" id="editForm" method="dialog">
+    <h2 id="editTitle">Add work</h2>
+    <label for="fWork">Work<input id="fWork" required placeholder="e.g. Street no 2, Main park, Other work" list="workList"></label>
+    <datalist id="workList"></datalist>
+    <div class="row2">
+      <label for="fStart">Start date<input id="fStart" type="date" required></label>
+      <label for="fFinish">Finish date<input id="fFinish" type="date" required></label>
+    </div>
+    <label for="fRes">Workers (resource)<input id="fRes" type="number" min="0" max="200" value="5"></label>
+    <p class="hint" id="fDays"></p>
+    <div class="btns"><button type="button" id="editCancel">Cancel</button><button type="button" id="editSaveMore">Save and add another</button><button type="submit" class="primary" id="editSave">Save</button></div>
+  </form>
+</dialog>
+
+<dialog id="signDlg" aria-label="Confirm">
+  <form class="dlg" id="signForm" method="dialog">
+    <h2 id="signTitle">Mark as checked</h2>
+    <p class="hint" id="signInfo"></p>
+    <label for="sRemarks">Remarks (optional)<textarea id="sRemarks" rows="3" placeholder="e.g. ok, flyover ka kam"></textarea></label>
+    <p class="hint">The date and time are added automatically and cannot be changed later.</p>
+    <div class="btns"><button type="button" id="signCancel">Cancel</button><button type="submit" class="primary" id="signOk">Confirm</button></div>
+  </form>
+</dialog>
+
+<dialog id="setDlg" aria-label="Settings">
+  <form class="dlg" method="dialog" id="setForm">
+    <h2>Settings</h2>
+    <label for="apiUrl">Google Sheet web app link (from Apps Script: Deploy &gt; Web app)
+      <input id="apiUrl" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <p class="hint">Leave it empty to try the page with demo data. The setup steps are in <code>roster/apps-script/Code.gs</code> in the repository.</p>
+    <div class="btns"><button type="button" id="setCancel">Cancel</button><button type="submit" class="primary">Save</button></div>
+  </form>
+</dialog>
+
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const store={get(k,d){try{const v=localStorage.getItem("roster-"+k);return v==null?d:v;}catch(e){return d;}},set(k,v){try{localStorage.setItem("roster-"+k,v);}catch(e){}}};
+const sess={get(k){try{return sessionStorage.getItem("roster-"+k);}catch(e){return null;}},set(k,v){try{sessionStorage.setItem("roster-"+k,v);}catch(e){}},del(k){try{sessionStorage.removeItem("roster-"+k);}catch(e){}}};
+const ROLE={admin:"Admin",supervisor:"Supervisor",hod:"HOD"};
+let TAB="Gardening", ROWS=[], USER=null, PIN=null;
+
+/* ---------- backend: Google Apps Script, or demo data in this page ---------- */
+function apiUrl(){return (store.get("api","")||"").trim();}
+function isDemo(){return !apiUrl();}
+async function api(action,args){
+  const body=Object.assign({action,pin:PIN},args||{});
+  if(isDemo()) return demo(body);
+  const r=await fetch(apiUrl(),{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(body)});
+  const j=await r.json(); if(!j.ok) throw new Error(j.error||"Request failed"); return j;
+}
+// Demo backend (same rules as Code.gs), kept in memory only.
+const D={users:[{name:"Admin",role:"admin",pin:"1234"},{name:"Hasnain",role:"supervisor",pin:"1111"},{name:"Basharat",role:"hod",pin:"2222"}],tabs:{Gardening:[],Cleaning:[]}};
+(function seed(){const m=new Date(),y=m.getFullYear(),mo=String(m.getMonth()+1).padStart(2,"0"),d=n=>`${y}-${mo}-${String(n).padStart(2,"0")}`;
+  const G=[["Street no 2",2,3,7],["Other work",2,3,5],["Street no 3",4,4,7],["Street no 4",5,5,7],["Street no 5",6,6,7],["Main park",8,9,5],["Security room, both parks",10,10,5],["Street 6, 7, 8",11,12,5]];
+  const C=[["Office to Street 1",1,2,5],["Main gate and road",3,3,4],["Mosque area",5,5,3],["Community hall",8,8,4]];
+  let id=1;const mk=(w,a,b,r,st)=>{const o={ID:"d"+(id++),Work:w,Start:d(a),Finish:d(b),Days:b-a+1,Resource:r,Status:"Pending","Created By":"Admin","Created At":d(1)+" 09:00"};
+    if(st>=1)Object.assign(o,{Status:"Checked","Checked By":"Hasnain","Checked At":d(b+(st===3?2:0))+" 17:10","Checked Remarks":a%3?"":"ok"});
+    if(st===2)Object.assign(o,{Status:"Verified","Verified By":"Basharat","Verified At":d(b+1)+" 10:30","Verified Remarks":"ok"});return o;};
+  D.tabs.Gardening=G.map((g,i)=>mk(...g,[2,2,1,3,1,0,0,0][i]));D.tabs.Cleaning=C.map((c,i)=>mk(...c,[2,1,0,0][i]));})();
+function demo(q){
+  const u=D.users.find(x=>x.pin===String(q.pin||""));if(!u)throw new Error("Wrong PIN");
+  const need=(...r)=>{if(!r.includes(u.role))throw new Error("Your role ("+u.role+") cannot do this.");};
+  const now=()=>{const t=new Date();return t.toISOString().slice(0,10)+" "+t.toTimeString().slice(0,5);};
+  const T=D.tabs[q.tab]||[];const get=id=>{const o=T.find(x=>x.ID===id);if(!o)throw new Error("Row not found");return o;};
+  const user={name:u.name,role:u.role};
+  switch(q.action){
+    case "login":return {ok:true,user};
+    case "list":return {ok:true,user,rows:T.filter(o=>!q.month||o.Start.slice(0,7)===q.month||o.Finish.slice(0,7)===q.month).map(o=>Object.assign({},o))};
+    case "save":{need("admin");const r=q.row;if(!r.Work||!r.Start)throw new Error("Work and Start date are required");const fin=r.Finish||r.Start;if(fin<r.Start)throw new Error("Finish date is before the start date");
+      const days=Math.round((new Date(fin)-new Date(r.Start))/864e5)+1;
+      if(r.ID){const o=get(r.ID);if(o.Status==="Verified")throw new Error("Verified work cannot be changed");Object.assign(o,{Work:r.Work,Start:r.Start,Finish:fin,Days:days,Resource:+r.Resource||0,"Updated At":now()});return {ok:true,row:o};}
+      const o={ID:"d"+Date.now(),Work:r.Work,Start:r.Start,Finish:fin,Days:days,Resource:+r.Resource||0,Status:"Pending","Created By":u.name,"Created At":now()};T.push(o);return {ok:true,row:o};}
+    case "delete":{need("admin");const o=get(q.id);if(o.Status!=="Pending")throw new Error("Only pending work can be deleted");T.splice(T.indexOf(o),1);return {ok:true};}
+    case "check":{need("supervisor","admin");const o=get(q.id);if(o.Status!=="Pending")throw new Error("This work is already "+o.Status.toLowerCase());Object.assign(o,{Status:"Checked","Checked By":u.name,"Checked At":now(),"Checked Remarks":q.remarks||""});return {ok:true,row:o};}
+    case "verify":{need("hod","admin");const o=get(q.id);if(o.Status!=="Checked")throw new Error(o.Status==="Pending"?"The supervisor has not checked this work yet":"Already verified");Object.assign(o,{Status:"Verified","Verified By":u.name,"Verified At":now(),"Verified Remarks":q.remarks||""});return {ok:true,row:o};}
+    case "undo":{need("admin");const o=get(q.id);if(q.step==="verify"&&o.Status==="Verified")Object.assign(o,{Status:"Checked","Verified By":"","Verified At":"","Verified Remarks":""});
+      else if(q.step==="check"&&o.Status==="Checked")Object.assign(o,{Status:"Pending","Checked By":"","Checked At":"","Checked Remarks":""});else throw new Error("Nothing to undo");return {ok:true,row:o};}
+  }
+  throw new Error("Unknown action");
+}
+
+/* ---------- helpers ---------- */
+const DAYS=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function dayName(s){if(!s)return "";const d=new Date(s+"T00:00:00");return isNaN(d)?"":DAYS[d.getDay()];}
+function fmtDate(s){if(!s)return "";const d=new Date(s+"T00:00:00");if(isNaN(d))return s;return d.toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"});}
+function fmtStamp(s){if(!s)return "";const [d,t]=String(s).split(" ");return fmtDate(d)+(t?", "+t:"");}
+function lateDays(finish,stamp){if(!finish||!stamp)return 0;const a=new Date(finish+"T00:00:00"),b=new Date(String(stamp).slice(0,10)+"T00:00:00");return Math.round((b-a)/864e5);}
+function say(t,cls){const m=$("msg");m.textContent=t;m.className="msg show "+cls;clearTimeout(say.t);say.t=setTimeout(()=>m.className="msg",5000);}
+function thisMonth(){const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");}
+
+/* ---------- sign in ---------- */
+async function login(pin){
+  PIN=pin; const j=await api("login"); USER=j.user; sess.set("pin",pin);
+  $("whoName").textContent=USER.name; $("whoRole").textContent=ROLE[USER.role]||USER.role;
+  $("loginView").hidden=true; $("appView").hidden=false; $("who").hidden=false;
+  $("btnAdd").hidden=USER.role!=="admin"; $("demoBanner").hidden=!isDemo();
+  await load();
+}
+$("btnLogin").addEventListener("click",async()=>{const p=$("pin").value.trim();if(!p)return;
+  $("btnLogin").disabled=true;try{await login(p);}catch(e){PIN=null;const m=$("loginMsg");m.textContent=e.message==="Wrong PIN"?"That PIN is not correct.":"Could not connect: "+e.message;m.className="msg show bad";}finally{$("btnLogin").disabled=false;}});
+$("pin").addEventListener("keydown",e=>{if(e.key==="Enter")$("btnLogin").click();});
+$("btnLogout").addEventListener("click",()=>{sess.del("pin");PIN=null;USER=null;$("appView").hidden=true;$("who").hidden=true;$("loginView").hidden=false;$("pin").value="";});
+function demoNote(){$("demoNote").textContent=isDemo()?"Demo mode (no Google Sheet connected yet). Try PIN 1234 (admin), 1111 (supervisor Hasnain) or 2222 (HOD Basharat).":"";}
+
+/* ---------- settings ---------- */
+function openSettings(){$("apiUrl").value=apiUrl();$("setDlg").showModal();}
+$("btnSettings").addEventListener("click",openSettings);$("btnSettings2").addEventListener("click",openSettings);
+$("setCancel").addEventListener("click",()=>$("setDlg").close());
+$("setForm").addEventListener("submit",e=>{e.preventDefault();const v=$("apiUrl").value.trim();
+  if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(v)){alertIn("setForm","That does not look like an Apps Script web app link (it should end in /exec).");return;}
+  store.set("api",v);$("setDlg").close();demoNote();if(USER)$("btnLogout").click();});
+function alertIn(formId,t){let p=$(formId).querySelector(".msg");if(!p){p=document.createElement("div");p.className="msg";$(formId).insertBefore(p,$(formId).querySelector(".btns"));}p.textContent=t;p.className="msg show bad";}
+
+/* ---------- list ---------- */
+async function load(){
+  $("rows").innerHTML=`<tr><td colspan="9" class="empty">Loading…</td></tr>`;
+  try{const j=await api("list",{tab:TAB,month:$("month").value});ROWS=j.rows.sort((a,b)=>(a.Start+a.Work).localeCompare(b.Start+b.Work));draw();}
+  catch(e){$("rows").innerHTML=`<tr><td colspan="9" class="empty">Could not load: ${esc(e.message)}</td></tr>`;}
+}
+function stamp(by,at,rem,finish){
+  if(!by) return '<span class="dim">Not yet</span>';
+  const late=lateDays(finish,at);
+  return `<div class="stamp"><span class="by">${esc(by)}</span><br><span class="dim">${esc(fmtStamp(at))}</span>${late>0?` <span class="late">${late} day${late>1?"s":""} after finish</span>`:""}${rem?`<br>“${esc(rem)}”`:""}</div>`;
+}
+function draw(){
+  const f=$("filter").value, list=ROWS.filter(o=>!f||o.Status===f);
+  const n=s=>ROWS.filter(o=>o.Status===s).length, workerDays=ROWS.reduce((a,o)=>a+(+o.Resource||0)*(+o.Days||0),0);
+  $("chips").innerHTML=`<span class="chip"><b>${ROWS.length}</b>jobs</span><span class="chip p"><b>${n("Pending")}</b>pending</span><span class="chip c"><b>${n("Checked")}</b>checked, waiting for HOD</span><span class="chip v"><b>${n("Verified")}</b>verified</span><span class="chip"><b>${workerDays}</b>worker-days</span>`;
+  const m=$("month").value; $("printHead").textContent=`${TAB==="Gardening"?"Mali (Gardening)":"Cleaning"} roster · ${m?new Date(m+"-01T00:00:00").toLocaleDateString("en-GB",{month:"long",year:"numeric"}):"all months"}`;
+  $("workList").innerHTML=[...new Set(ROWS.map(o=>o.Work))].map(w=>`<option value="${esc(w)}">`).join("");
+  if(!list.length){$("rows").innerHTML=`<tr><td colspan="9" class="empty">${ROWS.length?"No work with this status.":"No work scheduled for this month yet."}${USER.role==="admin"&&!ROWS.length?" Click “+ Add work”.":""}</td></tr>`;return;}
+  $("rows").innerHTML=list.map(o=>{
+    const r=USER.role, a=[];
+    if(o.Status==="Pending"&&(r==="supervisor"||r==="admin")) a.push(`<button class="primary" data-act="check" data-id="${o.ID}">Check</button>`);
+    if(o.Status==="Checked"&&(r==="hod"||r==="admin")) a.push(`<button class="primary" data-act="verify" data-id="${o.ID}">Verify</button>`);
+    if(r==="admin"){ if(o.Status!=="Verified") a.push(`<button data-act="edit" data-id="${o.ID}">Edit</button>`);
+      if(o.Status==="Pending") a.push(`<button data-act="delete" data-id="${o.ID}">Delete</button>`);
+      if(o.Status==="Checked") a.push(`<button data-act="undo-check" data-id="${o.ID}" title="Remove the supervisor's check">Undo check</button>`);
+      if(o.Status==="Verified") a.push(`<button data-act="undo-verify" data-id="${o.ID}" title="Remove the HOD's verification">Undo verify</button>`);}
+    return `<tr><td class="work">${esc(o.Work)}</td><td class="num">${esc(o.Days)}</td>
+      <td>${esc(fmtDate(o.Start))}<br><span class="dim">${dayName(o.Start)}</span></td><td>${esc(fmtDate(o.Finish))}<br><span class="dim">${dayName(o.Finish)}</span></td>
+      <td class="num">${esc(o.Resource)}</td><td><span class="status ${esc(o.Status)}">${esc(o.Status)}</span></td>
+      <td>${stamp(o["Checked By"],o["Checked At"],o["Checked Remarks"],o.Finish)}</td><td>${stamp(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Finish)}</td>
+      <td class="no-print"><div class="acts">${a.join("")||'<span class="dim">–</span>'}</div></td></tr>`;}).join("");
+}
+document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener("click",()=>{TAB=b.id.slice(4);document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute("aria-selected",x===b));history.replaceState(null,"","#"+TAB.toLowerCase());load();}));
+$("month").addEventListener("change",load);$("filter").addEventListener("change",draw);$("btnReload").addEventListener("click",load);
+$("btnPrint").addEventListener("click",()=>window.print());
+
+/* ---------- actions ---------- */
+let SIGN=null;
+$("rows").addEventListener("click",async e=>{
+  const b=e.target.closest("button[data-act]");if(!b)return;const o=ROWS.find(x=>x.ID===b.dataset.id);if(!o)return;
+  const act=b.dataset.act;
+  if(act==="check"||act==="verify"){SIGN={act,o};$("signTitle").textContent=act==="check"?"Mark this work as checked":"Verify this work";
+    $("signInfo").textContent=`${o.Work} · ${fmtDate(o.Start)}${o.Finish!==o.Start?" to "+fmtDate(o.Finish):""} · ${o.Resource} workers`+(act==="verify"?` · checked by ${o["Checked By"]}`:"");
+    $("sRemarks").value="";$("signDlg").showModal();return;}
+  if(act==="edit"){openEdit(o);return;}
+  const ask={delete:`Delete “${o.Work}”?`,"undo-check":`Remove ${o["Checked By"]}'s check on “${o.Work}”?`,"undo-verify":`Remove ${o["Verified By"]}'s verification on “${o.Work}”?`}[act];
+  if(!await confirmIn(ask))return;
+  try{if(act==="delete")await api("delete",{tab:TAB,id:o.ID});else await api("undo",{tab:TAB,id:o.ID,step:act.slice(5)});say("Done.","ok");await load();}catch(err){say(err.message,"bad");}
+});
+function confirmIn(text){return new Promise(res=>{$("signTitle").textContent=text;$("signInfo").textContent="";SIGN={confirm:res};$("sRemarks").closest("label").hidden=true;$("signDlg").showModal();});}
+$("signCancel").addEventListener("click",()=>{$("signDlg").close();});
+$("signDlg").addEventListener("close",()=>{$("sRemarks").closest("label").hidden=false;if(SIGN&&SIGN.confirm){SIGN.confirm(SIGN.ok===true);}SIGN=null;});
+$("signForm").addEventListener("submit",async e=>{e.preventDefault();if(!SIGN)return;
+  if(SIGN.confirm){SIGN.ok=true;$("signDlg").close();return;}
+  const {act,o}=SIGN;$("signOk").disabled=true;
+  try{await api(act,{tab:TAB,id:o.ID,remarks:$("sRemarks").value.trim()});$("signDlg").close();say(act==="check"?"Marked as checked.":"Verified.","ok");await load();}
+  catch(err){alertIn("signForm",err.message);}finally{$("signOk").disabled=false;}});
+
+/* ---------- add / edit (admin) ---------- */
+let EDIT=null;
+function openEdit(o){EDIT=o||null;$("editTitle").textContent=o?"Edit work":"Add work";
+  const m=$("month").value||thisMonth();$("fWork").value=o?o.Work:"";$("fStart").value=o?o.Start:(m+"-01");$("fFinish").value=o?o.Finish:(m+"-01");$("fRes").value=o?o.Resource:5;
+  $("editSaveMore").hidden=!!o;showDays();const p=$("editForm").querySelector(".msg");if(p)p.className="msg";$("editDlg").showModal();$("fWork").focus();}
+function showDays(){const a=$("fStart").value,b=$("fFinish").value;if(!a||!b){$("fDays").textContent="";return;}
+  const d=Math.round((new Date(b)-new Date(a))/864e5)+1;$("fDays").textContent=d<1?"The finish date is before the start date.":`${d} day${d>1?"s":""}: ${dayName(a)} to ${dayName(b)}.`;}
+["fStart","fFinish"].forEach(id=>$(id).addEventListener("change",()=>{if(id==="fStart"&&$("fFinish").value<$("fStart").value)$("fFinish").value=$("fStart").value;showDays();}));
+$("btnAdd").addEventListener("click",()=>openEdit(null));
+$("editCancel").addEventListener("click",()=>$("editDlg").close());
+async function saveEdit(more){
+  const row={ID:EDIT&&EDIT.ID,Work:$("fWork").value.trim(),Start:$("fStart").value,Finish:$("fFinish").value||$("fStart").value,Resource:$("fRes").value};
+  if(!row.Work||!row.Start){alertIn("editForm","Enter the work and the start date.");return;}
+  try{await api("save",{tab:TAB,row});say(EDIT?"Work updated.":"Work added.","ok");await load();
+    if(more){const nx=$("fFinish").value;$("fWork").value="";$("fStart").value=nx;$("fFinish").value=nx;showDays();$("fWork").focus();}else $("editDlg").close();}
+  catch(err){alertIn("editForm",err.message);}
+}
+$("editForm").addEventListener("submit",e=>{e.preventDefault();saveEdit(false);});
+$("editSaveMore").addEventListener("click",()=>saveEdit(true));
+
+/* ---------- start ---------- */
+$("month").value=thisMonth();
+if(location.hash==="#cleaning"){TAB="Cleaning";$("tab-Cleaning").setAttribute("aria-selected",true);$("tab-Gardening").setAttribute("aria-selected",false);}
+demoNote();
+const saved=sess.get("pin"); if(saved) login(saved).catch(()=>sess.del("pin"));
+})();
+</script>
 </body>
 </html>
