@@ -8,7 +8,7 @@
  *    "Users", "Gardening" and "Cleaning" with the right headers and one admin user (PIN 1234).
  * 4. Deploy > New deployment > type "Web app". Execute as: Me. Who has access: Anyone.
  *    Copy the Web app URL and paste it into the roster page (Settings).
- * 5. Open the "Users" sheet, change the admin PIN, and add supervisors and HODs.
+ * 5. Sign in to the dashboard with PIN 1234, open "Users & access", change the admin PIN and add users.
  *
  * Roles: admin (makes the schedule), supervisor (checks work), hod (verifies checked work).
  * Every change is checked against the user's PIN on the server, and times come from the server clock.
@@ -18,16 +18,18 @@ const TABS = ['Gardening', 'Cleaning'];
 const HEAD = ['ID', 'Work', 'Days', 'Start', 'Finish', 'Resource', 'Status',
   'Checked By', 'Checked At', 'Checked Remarks', 'Verified By', 'Verified At', 'Verified Remarks',
   'Created By', 'Created At', 'Updated At'];
-const USER_HEAD = ['Name', 'Role', 'PIN', 'Active'];
+const USER_HEAD = ['Name', 'Role', 'PIN', 'Active', 'Access'];
+// Access: which tools the user may open, comma separated: cheque, vehicles, roster (or all). Admins can open everything.
 const TZ = 'Asia/Karachi';
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
   let u = ss.getSheetByName('Users');
+  if (u && u.getRange(1, 5).getValue() !== 'Access') u.getRange(1, 5).setValue('Access').setFontWeight('bold');
   if (!u) {
     u = ss.insertSheet('Users');
     u.getRange(1, 1, 1, USER_HEAD.length).setValues([USER_HEAD]).setFontWeight('bold');
-    u.getRange(2, 1, 1, 4).setValues([['Admin', 'admin', '1234', 'yes']]);
+    u.getRange(2, 1, 1, 5).setValues([['Admin', 'admin', '1234', 'yes', 'all']]);
     u.getRange('C:C').setNumberFormat('@');
   }
   TABS.forEach(name => {
@@ -55,7 +57,10 @@ function handle_(q) {
     const user = auth_(q.pin);
     if (!user) return out_({ ok: false, error: 'Wrong PIN' });
     switch (q.action) {
-      case 'login': return out_({ ok: true, user: { name: user.name, role: user.role } });
+      case 'login': return out_({ ok: true, user: { name: user.name, role: user.role, access: user.access } });
+      case 'users': need_(user, 'admin'); return out_({ ok: true, users: users_() });
+      case 'saveUser': need_(user, 'admin'); saveUser_(q.user); return out_({ ok: true });
+      case 'deleteUser': need_(user, 'admin'); if (q.name === user.name) throw new Error('You cannot delete yourself'); deleteUser_(q.name); return out_({ ok: true });
       case 'list': return out_({ ok: true, rows: list_(q.tab, q.month), user: { name: user.name, role: user.role } });
       case 'save': need_(user, 'admin'); return out_({ ok: true, row: save_(q.tab, q.row, user) });
       case 'delete': need_(user, 'admin'); del_(q.tab, q.id); return out_({ ok: true });
@@ -80,7 +85,7 @@ function auth_(pin) {
   for (let i = 1; i < v.length; i++) {
     const active = String(v[i][3] || 'yes').toLowerCase() !== 'no';
     if (active && String(v[i][2]).trim() === String(pin).trim())
-      return { name: String(v[i][0]), role: String(v[i][1]).toLowerCase().trim() };
+      return { name: String(v[i][0]), role: String(v[i][1]).toLowerCase().trim(), access: String(v[i][4] || '') };
   }
   return null;
 }
@@ -156,4 +161,23 @@ function undo_(tab, id, step) {
   else if (step === 'check' && o.Status === 'Checked') Object.assign(o, { Status: 'Pending', 'Checked By': '', 'Checked At': '', 'Checked Remarks': '' });
   else throw new Error('Nothing to undo');
   write_(sh, r, o); return read_(sh, r);
+}
+
+function usersSheet_() { return SpreadsheetApp.getActive().getSheetByName('Users'); }
+function users_() {
+  const v = usersSheet_().getDataRange().getValues();
+  return v.slice(1).filter(r => r[0]).map(r => ({ name: String(r[0]), role: String(r[1]).toLowerCase(), pin: String(r[2]), active: String(r[3] || 'yes'), access: String(r[4] || '') }));
+}
+function saveUser_(u) {
+  if (!u || !u.name || !u.pin) throw new Error('Name and PIN are required');
+  const sh = usersSheet_(), v = sh.getDataRange().getValues(), key = u.oldName || u.name;
+  for (let i = 1; i < v.length; i++) if (String(v[i][2]) === String(u.pin) && String(v[i][0]) !== key) throw new Error('Another user already has this PIN');
+  const row = [u.name, u.role || 'user', String(u.pin), u.active || 'yes', u.access || ''];
+  for (let i = 1; i < v.length; i++) if (String(v[i][0]) === key) { sh.getRange(i + 1, 1, 1, 5).setValues([row]); return; }
+  sh.appendRow(row); sh.getRange(sh.getLastRow(), 3).setNumberFormat('@').setValue(String(u.pin));
+}
+function deleteUser_(name) {
+  const sh = usersSheet_(), v = sh.getDataRange().getValues();
+  for (let i = v.length - 1; i >= 1; i--) if (String(v[i][0]) === name) { sh.deleteRow(i + 1); return; }
+  throw new Error('User not found');
 }

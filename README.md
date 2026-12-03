@@ -1,5 +1,13 @@
 # Rafiq-Builders
 
+## Sign-in and access
+Everyone signs in on the dashboard with a PIN (`auth.js`). The admin opens **Users & access** to add
+users, set their PIN and role (admin, supervisor, HOD, user) and tick which tools they may open.
+Each user only sees their tools, and a tool page sends anyone without access back to the dashboard.
+Users are stored in the Google Sheet *Users* tab (Name, Role, PIN, Active, Access) through the Apps
+Script web app; without it the app runs in demo mode. Note: this is a static website, so the tool
+pages themselves are not secret; the PIN check protects the data in the Google Sheet.
+
 Tools dashboard: https://devlopersoftware9-dev.github.io/Rafiq-Builders/
 
 | Tool | Folder | Link |

@@ -39,31 +39,149 @@ a.tool:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .soon .icon{background:transparent;border:1px dashed var(--line);color:var(--muted)}
 footer{max-width:1100px;margin:0 auto;padding:0 24px 28px;color:var(--muted);font-size:12.5px}
 @media (prefers-reduced-motion: reduce){.tool{transition:none}a.tool:hover{transform:none}}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:10px}
+.who{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.who b{color:var(--ink)}
+button,input,select{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--card);border-radius:7px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input,select{background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:7px 10px;width:100%}
+label{display:grid;gap:3px;font-size:12.5px;font-weight:500;color:var(--muted)}
+.loginbox{max-width:360px;margin:30px auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px}
+.loginbox input{font-size:20px;letter-spacing:.3em;text-align:center}
+.msg{font-size:13px;padding:8px 12px;border-radius:8px;background:#fde8e6;color:#b42318}
+.note{font-size:12.5px;color:var(--muted);margin:0}
+.demo{background:#fff3e0;color:#a35a00;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+dialog{border:none;border-radius:12px;padding:0;width:min(820px,96vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,30,.5)}
+.dlg{display:grid;gap:12px;padding:18px}
+.dlg h2{margin:0;font:600 18px/1.2 var(--display)}
+.dlghead{display:flex;justify-content:space-between;align-items:center}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:13px;vertical-align:middle}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.tw{overflow-x:auto}
+.ufrm{display:grid;grid-template-columns:1.3fr .9fr .8fr;gap:10px}
+.acc{display:flex;flex-wrap:wrap;gap:12px}
+.acc label{display:flex;gap:6px;align-items:center;font-weight:400;color:var(--ink);font-size:13px}
+.acc input{width:auto}
+.btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+[hidden]{display:none!important}
 </style>
+<script src="auth.js?v=1"></script>
 </head>
 <body>
 <header>
-  <div class="brand">Rafiq Builders</div>
-  <h1>Tools Dashboard</h1>
-  <p>Choose a tool. Each tool keeps its own settings.</p>
+  <div>
+    <div class="brand">Rafiq Builders</div>
+    <h1>Tools Dashboard</h1>
+    <p id="sub">Sign in with your PIN to see your tools.</p>
+  </div>
+  <div class="who" id="who" hidden>Signed in as <b id="whoName"></b> (<span id="whoRole"></span>)
+    <button type="button" id="btnUsers" hidden>Users &amp; access</button><button type="button" id="btnOut">Sign out</button></div>
 </header>
 <main>
-  <div class="grid" id="grid"></div>
+  <div class="demo" id="demo" hidden>Demo mode: users are examples kept in this browser only. Connect the Google Sheet under Users &amp; access &gt; Settings to share users across computers.</div>
+  <section class="loginbox" id="login" aria-label="Sign in">
+    <h2 style="margin:0;font:600 20px var(--display)">Sign in</h2>
+    <label for="pin">PIN<input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></label>
+    <button class="primary" id="btnIn" type="button">Sign in</button>
+    <div class="msg" id="loginMsg" hidden role="status"></div>
+    <p class="note" id="demoPins"></p>
+  </section>
+  <div class="grid" id="grid" hidden></div>
 </main>
-<footer>Settings and registers are saved in this browser.</footer>
+<footer>Each user only sees the tools the admin has given them.</footer>
+
+<dialog id="usersDlg" aria-label="Users and access">
+  <div class="dlg">
+    <div class="dlghead"><h2>Users &amp; access</h2><button type="button" id="usersClose" aria-label="Close">✕</button></div>
+    <div class="tw"><table><thead><tr><th>Name</th><th>Role</th><th>PIN</th><th>Tools</th><th>Active</th><th></th></tr></thead><tbody id="uRows"></tbody></table></div>
+    <form id="uForm" class="dlg" style="padding:12px;border:1px solid var(--line);border-radius:10px">
+      <h3 style="margin:0;font-size:15px" id="uTitle">Add a user</h3>
+      <div class="ufrm">
+        <label for="uName">Name<input id="uName" required></label>
+        <label for="uRole">Role<select id="uRole"><option value="user">User</option><option value="supervisor">Supervisor (roster: check)</option><option value="hod">HOD (roster: verify)</option><option value="admin">Admin (everything)</option></select></label>
+        <label for="uPin">PIN<input id="uPin" required inputmode="numeric" maxlength="12"></label>
+      </div>
+      <div><div class="note" style="margin-bottom:6px">Tools this user can open</div><div class="acc" id="uAcc"></div></div>
+      <label class="acc"><span style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="uActive" checked> Active (untick to block sign-in)</span></label>
+      <div class="msg" id="uMsg" hidden></div>
+      <div class="btns"><button type="button" id="uReset">Clear</button><button type="submit" class="primary" id="uSave">Save user</button></div>
+    </form>
+    <details><summary style="cursor:pointer;font-size:13px">Settings: Google Sheet link</summary>
+      <div style="display:grid;gap:8px;margin-top:8px">
+        <label for="api">Apps Script web app link (…/exec). Leave empty for demo mode.<input id="api" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <div class="btns"><button type="button" id="apiSave">Save link</button></div>
+      </div>
+    </details>
+  </div>
+</dialog>
 <script>
 // To add a tool: add an entry here and create its folder in the repo.
 const TOOLS=[
-  {name:"Cheque Printer", href:"cheque-printer/", desc:"Fill in and print cheques. Date boxes, payee, amount and amount in words are filled automatically.", tags:["25 banks","Print / PDF","Register"],
+  {id:"cheque", name:"Cheque Printer", href:"cheque-printer/", desc:"Fill in and print cheques. Date boxes, payee, amount and amount in words are filled automatically.", tags:["25 banks","Print / PDF","Register"],
    icon:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h7M6 14h4M15.5 13.5h3"/></svg>'},
-  {name:"All Vehicles", href:"vehicles/", desc:"All company vehicles in one place.", tags:["Coming soon"],
+  {id:"vehicles", name:"All Vehicles", href:"vehicles/", desc:"All company vehicles in one place.", tags:["Coming soon"],
    icon:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13l2-5h14l2 5v4h-2"/><path d="M5 17H3v-4h18"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/></svg>'},
-  {name:"Mali & House Cleaning Roster", href:"roster/", desc:"Monthly gardening and cleaning schedule, checked by the supervisor and verified by the HOD.", tags:["Gardening","Cleaning","Check & verify"],
+  {id:"roster", name:"Mali & House Cleaning Roster", href:"roster/", desc:"Monthly gardening and cleaning schedule, checked by the supervisor and verified by the HOD.", tags:["Gardening","Cleaning","Check & verify"],
    icon:'<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M8 14l2 2 4-4"/></svg>'},
 ];
+const $=id=>document.getElementById(id), A=RBAuth;
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function show(){
+  const s=A.session();
+  $("demo").hidden=!A.isDemo();
+  $("demoPins").textContent=A.isDemo()?"Demo PINs: 1234 Admin (all tools), 3333 Accounts (Cheque Printer), 1111 Hasnain and 2222 Basharat (Roster).":"";
+  if(!s){$("login").hidden=false;$("grid").hidden=true;$("who").hidden=true;$("sub").textContent="Sign in with your PIN to see your tools.";return;}
+  $("login").hidden=true;$("grid").hidden=false;$("who").hidden=false;$("whoName").textContent=s.name;$("whoRole").textContent=A.ROLES[s.role]||s.role;
+  $("btnUsers").hidden=s.role!=="admin";
+  const mine=TOOLS.filter(t=>A.allowed(s,t.id));
+  $("sub").textContent=mine.length?"Choose a tool.":"No tools have been given to you yet. Ask the admin.";
+  const denied=new URLSearchParams(location.search).get("denied");
+  if(denied){const t=TOOLS.find(x=>x.id===denied);$("sub").textContent=`You do not have access to ${t?t.name:"that tool"}. Ask the admin.`;history.replaceState(null,"",location.pathname);}
+  drawGrid(mine,s.role==="admin");
+}
+$("btnIn").addEventListener("click",async()=>{const p=$("pin").value.trim();if(!p)return;$("btnIn").disabled=true;
+  try{await A.login(p);$("pin").value="";$("loginMsg").hidden=true;show();}
+  catch(e){$("loginMsg").textContent=e.message==="Wrong PIN"?"That PIN is not correct.":"Could not connect: "+e.message;$("loginMsg").hidden=false;}
+  finally{$("btnIn").disabled=false;}});
+$("pin").addEventListener("keydown",e=>{if(e.key==="Enter")$("btnIn").click();});
+$("btnOut").addEventListener("click",()=>{A.logout();show();});
+
+/* ---------- users & access (admin) ---------- */
+let USERS=[], EDITING=null;
+$("uAcc").innerHTML=A.TOOLS.map(t=>`<label for="acc-${t.id}"><input type="checkbox" id="acc-${t.id}" value="${t.id}"> ${esc(t.name)}</label>`).join("");
+async function loadUsers(){try{USERS=(await A.call("users")).users;drawUsers();}catch(e){uMsg(e.message);}}
+function accNames(a,role){if(role==="admin")return "All (admin)";const l=String(a||"").split(/[,\s]+/).filter(Boolean);if(l.includes("all"))return "All";return l.map(id=>(A.TOOLS.find(t=>t.id===id)||{name:id}).name).join(", ")||"None";}
+function drawUsers(){$("uRows").innerHTML=USERS.map((u,i)=>`<tr><td><b>${esc(u.name)}</b></td><td>${esc(A.ROLES[u.role]||u.role)}</td><td>${"•".repeat(String(u.pin).length)}</td><td>${esc(accNames(u.access,u.role))}</td><td>${u.active==="no"?"No":"Yes"}</td>
+  <td><button type="button" data-edit="${i}">Edit</button> <button type="button" data-del="${i}">Delete</button></td></tr>`).join("");}
+function uMsg(t){$("uMsg").textContent=t;$("uMsg").hidden=!t;}
+function resetForm(u){EDITING=u||null;$("uTitle").textContent=u?"Edit "+u.name:"Add a user";$("uName").value=u?u.name:"";$("uRole").value=u?u.role:"user";$("uPin").value=u?u.pin:"";$("uActive").checked=!u||u.active!=="no";
+  const a=String(u?u.access:"").split(/[,\s]+/);A.TOOLS.forEach(t=>{$("acc-"+t.id).checked=a.includes("all")||a.includes(t.id);});uMsg("");}
+$("uRows").addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.edit!=null){resetForm(USERS[+b.dataset.edit]);return;}
+  const u=USERS[+b.dataset.del];if(!confirm(`Delete user ${u.name}?`))return;
+  try{await A.call("deleteUser",{name:u.name});await loadUsers();}catch(err){uMsg(err.message);}});
+$("uReset").addEventListener("click",()=>resetForm(null));
+$("uForm").addEventListener("submit",async e=>{e.preventDefault();
+  const acc=A.TOOLS.filter(t=>$("acc-"+t.id).checked).map(t=>t.id);
+  const user={oldName:EDITING&&EDITING.name,name:$("uName").value.trim(),role:$("uRole").value,pin:$("uPin").value.trim(),active:$("uActive").checked?"yes":"no",access:acc.length===A.TOOLS.length?"all":acc.join(",")};
+  if(!/^\d{4,12}$/.test(user.pin)){uMsg("The PIN must be 4 to 12 digits.");return;}
+  try{await A.call("saveUser",{user});resetForm(null);await loadUsers();
+    const s=A.session();if(s&&EDITING===null&&false)show();}catch(err){uMsg(err.message);}});
+$("btnUsers").addEventListener("click",()=>{$("api").value=A.apiUrl();resetForm(null);$("usersDlg").showModal();loadUsers();});
+$("usersClose").addEventListener("click",()=>$("usersDlg").close());
+$("apiSave").addEventListener("click",()=>{const v=$("api").value.trim();
+  if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(v)){uMsg("That does not look like an Apps Script web app link (it should end in /exec).");return;}
+  A.setApiUrl(v);A.logout();$("usersDlg").close();show();});
+
+function drawGrid(TOOLS,isAdmin){
 const grid=document.getElementById("grid");
 grid.innerHTML=TOOLS.map(t=>`<a class="tool" href="${t.href}"><div class="icon">${t.icon}</div><h2>${t.name}</h2><p>${t.desc}</p><div class="tags">${t.tags.map(g=>`<span class="tag">${g}</span>`).join("")}</div><span class="open">Open →</span></a>`).join("")+
  `<div class="tool soon" aria-label="More tools coming soon"><div class="icon"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></div><h2>More tools coming soon</h2><p>New tools will appear here.</p></div>`;
+}
+show();
 </script>
 </body>
 </html>

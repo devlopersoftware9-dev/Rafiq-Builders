@@ -80,6 +80,8 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 }
 .printhead{display:none;font-weight:600}
 </style>
+<script src="../auth.js?v=1"></script>
+<script>RBAuth.guard("roster");</script>
 </head>
 <body>
 <header>
@@ -88,7 +90,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
     <h1>Mali &amp; House Cleaning Roster</h1>
   </div>
   <div class="who" id="who" hidden><span>Signed in as <b id="whoName"></b> (<span id="whoRole"></span>)</span>
-    <button type="button" id="btnSettings">Settings</button><button type="button" id="btnLogout">Sign out</button></div>
+    <button type="button" id="btnLogout">Sign out</button></div>
 </header>
 
 <section class="loginbox" id="loginView" aria-label="Sign in">
@@ -102,7 +104,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </section>
 
 <main id="appView" hidden>
-  <div class="demo" id="demoBanner" hidden>Demo mode: this data is only an example and is not saved. Ask the admin to connect the Google Sheet in Settings.</div>
+  <div class="demo" id="demoBanner" hidden>Demo mode: this data is only an example and is not saved. The admin connects the Google Sheet on the dashboard under Users &amp; access.</div>
   <div class="bar">
     <div class="tabs" role="tablist">
       <button role="tab" id="tab-Gardening" aria-selected="true">Mali (Gardening)</button>
@@ -173,7 +175,7 @@ const ROLE={admin:"Admin",supervisor:"Supervisor",hod:"HOD"};
 let TAB="Gardening", ROWS=[], USER=null, PIN=null;
 
 /* ---------- backend: Google Apps Script, or demo data in this page ---------- */
-function apiUrl(){return (store.get("api","")||"").trim();}
+function apiUrl(){return RBAuth.apiUrl();}
 function isDemo(){return !apiUrl();}
 async function api(action,args){
   const body=Object.assign({action,pin:PIN},args||{});
@@ -191,7 +193,7 @@ const D={users:[{name:"Admin",role:"admin",pin:"1234"},{name:"Hasnain",role:"sup
     if(st===2)Object.assign(o,{Status:"Verified","Verified By":"Basharat","Verified At":d(b+1)+" 10:30","Verified Remarks":"ok"});return o;};
   D.tabs.Gardening=G.map((g,i)=>mk(...g,[2,2,1,3,1,0,0,0][i]));D.tabs.Cleaning=C.map((c,i)=>mk(...c,[2,1,0,0][i]));})();
 function demo(q){
-  const u=D.users.find(x=>x.pin===String(q.pin||""));if(!u)throw new Error("Wrong PIN");
+  const s0=RBAuth.session();const u=s0?{name:s0.name,role:s0.role}:null;if(!u)throw new Error("Please sign in again");
   const need=(...r)=>{if(!r.includes(u.role))throw new Error("Your role ("+u.role+") cannot do this.");};
   const now=()=>{const t=new Date();return t.toISOString().slice(0,10)+" "+t.toTimeString().slice(0,5);};
   const T=D.tabs[q.tab]||[];const get=id=>{const o=T.find(x=>x.ID===id);if(!o)throw new Error("Row not found");return o;};
@@ -232,12 +234,12 @@ async function login(pin){
 $("btnLogin").addEventListener("click",async()=>{const p=$("pin").value.trim();if(!p)return;
   $("btnLogin").disabled=true;try{await login(p);}catch(e){PIN=null;const m=$("loginMsg");m.textContent=e.message==="Wrong PIN"?"That PIN is not correct.":"Could not connect: "+e.message;m.className="msg show bad";}finally{$("btnLogin").disabled=false;}});
 $("pin").addEventListener("keydown",e=>{if(e.key==="Enter")$("btnLogin").click();});
-$("btnLogout").addEventListener("click",()=>{sess.del("pin");PIN=null;USER=null;$("appView").hidden=true;$("who").hidden=true;$("loginView").hidden=false;$("pin").value="";});
+$("btnLogout").addEventListener("click",()=>{RBAuth.logout();location.href="../";});
 function demoNote(){$("demoNote").textContent=isDemo()?"Demo mode (no Google Sheet connected yet). Try PIN 1234 (admin), 1111 (supervisor Hasnain) or 2222 (HOD Basharat).":"";}
 
 /* ---------- settings ---------- */
 function openSettings(){$("apiUrl").value=apiUrl();$("setDlg").showModal();}
-$("btnSettings").addEventListener("click",openSettings);$("btnSettings2").addEventListener("click",openSettings);
+$("btnSettings2").addEventListener("click",openSettings);
 $("setCancel").addEventListener("click",()=>$("setDlg").close());
 $("setForm").addEventListener("submit",e=>{e.preventDefault();const v=$("apiUrl").value.trim();
   if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(v)){alertIn("setForm","That does not look like an Apps Script web app link (it should end in /exec).");return;}
@@ -326,7 +328,10 @@ $("editSaveMore").addEventListener("click",()=>saveEdit(true));
 $("month").value=thisMonth();
 if(location.hash==="#cleaning"){TAB="Cleaning";$("tab-Cleaning").setAttribute("aria-selected",true);$("tab-Gardening").setAttribute("aria-selected",false);}
 demoNote();
-const saved=sess.get("pin"); if(saved) login(saved).catch(()=>sess.del("pin"));
+// Signed in on the dashboard (shared sign-in); the dashboard sends anyone without access back.
+const S0=RBAuth.session(); if(S0){PIN=S0.pin;USER={name:S0.name,role:S0.role};
+  $("whoName").textContent=USER.name;$("whoRole").textContent=ROLE[USER.role]||USER.role;
+  $("loginView").hidden=true;$("appView").hidden=false;$("who").hidden=false;$("btnAdd").hidden=USER.role!=="admin";$("demoBanner").hidden=!isDemo();load();}
 })();
 </script>
 </body>
