@@ -317,12 +317,13 @@ async function vSchedule(){
     ${ROWS.length?"":`<p class="hint">No schedule for ${monthName(MONTH)} yet. Check the <b>Template</b> tab, then press <b>Create schedule from template</b>.</p>`}
     ${chips(ROWS)}
     <div class="tools"><button type="button" id="delSel">Delete selected</button><button type="button" id="undoSel">Undo last step on selected</button><span class="dim" id="selN"></span></div></div>
-    <div class="tablewrap"><table><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Select all"></th><th>Date</th><th>Area</th><th>Worker</th><th>Status</th><th>Done by supervisor</th><th>Verified by HOD</th><th class="no-print"></th></tr></thead><tbody id="rb"></tbody></table></div>`;
+    <label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="all" style="width:auto"> Select all</label><div id="rb"></div>`;
   const draw=()=>{const f=$("fs").value;$("view").dataset.st=f;const L=ROWS.filter(o=>!f||o.Status===f);
-    $("rb").innerHTML=L.map(o=>`<tr><td class="ck"><input type="checkbox" class="sel" value="${o.ID}"></td><td>${fmtDate(o.Date)}<br><span class="dim">${dayName(o.Date)}</span></td>
-      <td class="work">${esc(o.Area)}${o["Return Note"]&&o.Status==="Pending"?`<br><span class="ret">Returned: ${esc(o["Return Note"])}</span>`:""}</td><td>${esc(o.Worker)}</td><td><span class="status ${esc(o.Status)}">${esc(o.Status)}</span></td>
-      <td>${stampCell(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}</td><td>${stampCell(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Date)}</td>
-      <td class="no-print"><div class="acts">${o.Status==="Pending"?`<button class="primary" data-done="${o.ID}">Done</button>`:""}${o.Status==="Done"?`<button class="primary" data-ver="${o.ID}">Verify</button>`:""}${o.Status!=="Verified"?`<button data-edit="${o.ID}">Edit</button>`:""}</div></td></tr>`).join("")||'<tr><td colspan="8" class="empty">No jobs.</td></tr>';
+    $("rb").innerHTML=cardsByDay(L,o=>`<div class="jc"><div class="h"><div><div class="t">${esc(o.Area)}</div><div class="m">${esc(o.Worker)}</div>
+      ${o["Return Note"]&&o.Status==="Pending"?`<div class="ret">Returned: ${esc(o["Return Note"])}</div>`:""}</div>
+      <span style="display:flex;gap:8px;align-items:center"><span class="status ${esc(o.Status)}">${esc(o.Status)}</span><input type="checkbox" class="sel ck" value="${o.ID}" aria-label="Select"></span></div>
+      ${o.Status!=="Pending"?`<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${stampCell(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}${stampCell(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Date)}</div>`:""}
+      <div class="row no-print">${o.Status==="Pending"?`<button class="primary big" data-done="${o.ID}">✓ Done</button>`:""}${o.Status==="Done"?`<button class="primary big" data-ver="${o.ID}">✓ Verify</button>`:""}${o.Status!=="Verified"?`<button class="big" data-edit="${o.ID}">Edit</button>`:""}</div></div>`)||'<div class="empty">No jobs.</div>';
     wireSel();};
   draw();$("fs").onchange=draw;$("m").onchange=()=>{MONTH=$("m").value||thisMonth();vSchedule();};$("pr").onclick=()=>{$("printHead").textContent=`${tabLabel()} · schedule · ${monthName(MONTH)}`;window.print();};
   $("gen").onclick=async()=>{if(!await ask(`Create the ${tabLabel()} schedule for ${monthName(MONTH)}?`,"One job for every area on its days, from the template. Jobs that already exist are not added twice."))return;
