@@ -8,13 +8,13 @@
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <style>
 :root{
-  --ink:#16243a; --muted:#5b6678; --paper:#f4f6f8; --card:#fff; --line:#d7dde5; --accent:#0f5c7a; --accent-ink:#fff;
+  --ink:#16243a; --muted:#5b6678; --paper:#f4f6f8; --card:#fff; --line:#d7dde5; --accent:#534AB7; --accent-ink:#fff;
   --pending:#a35a00; --pending-bg:#fff3e0; --checked:#1d4ed8; --checked-bg:#e8efff; --verified:#15803d; --verified-bg:#e7f6ec; --bad:#b42318;
   --display:"Fraunces",Georgia,serif; --body:"IBM Plex Sans","Segoe UI",Arial,sans-serif; color-scheme:light;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#4fb3d6;--accent-ink:#06202b;
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#AFA9EC;--accent-ink:#26215C;
   --pending:#f0b35a;--pending-bg:#2d2414;--checked:#8ab4ff;--checked-bg:#16233d;--verified:#5bc58a;--verified-bg:#12291b;--bad:#f07a70;color-scheme:dark}}
-:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#4fb3d6;--accent-ink:#06202b;
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#AFA9EC;--accent-ink:#26215C;
   --pending:#f0b35a;--pending-bg:#2d2414;--checked:#8ab4ff;--checked-bg:#16233d;--verified:#5bc58a;--verified-bg:#12291b;--bad:#f07a70;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
@@ -72,15 +72,35 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 .loginbox{max-width:360px;margin:60px auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;display:grid;gap:12px}
 .loginbox input{font-size:20px;letter-spacing:.3em;text-align:center}
 [hidden]{display:none!important}
-@media print{
+@media print{ .views,header.app{display:none!important}
   header .who,.tools,.tabs,.acts,.no-print,#msg{display:none!important}
   body{background:#fff}.tablewrap{border:none}table{min-width:0}th{position:static}
   .printhead{display:block!important}
 }
 .printhead{display:none;font-weight:600}
-.views{display:flex;gap:6px;flex-wrap:wrap}
-.views button{font-weight:500}
-.views button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+body{padding-bottom:76px}
+header.app{display:block;background:#534AB7;color:#fff;border:0;padding:14px 18px 18px}
+header.app .back{color:#fff;opacity:.9}
+header.app h1{color:#fff;font:600 22px/1.2 var(--display)}
+header.app .sub{font-size:13px;opacity:.9;margin-top:2px}
+header.app .top{display:flex;justify-content:space-between;align-items:center}
+header.app button{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12.5px;padding:5px 10px}
+main{max-width:1100px}
+.views{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.views button{border:0;background:none;color:var(--muted);display:grid;justify-items:center;gap:1px;font-size:12px;font-weight:500;padding:4px 14px;border-radius:10px}
+.views button .ic{font-size:20px;line-height:1}
+.views button[aria-pressed="true"]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.cards{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.jc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:8px}
+.jc.over{border-color:var(--bad)}
+.jc .h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.jc .t{font-weight:600;font-size:15px}
+.jc .m{font-size:12.5px;color:var(--muted)}
+.jc .row{display:flex;gap:8px;align-items:center}
+.jc .row input{flex:1;padding:6px 10px}
+.jc .big{padding:9px 18px;font-weight:600;border-radius:10px}
+.jc .ck{width:20px;height:20px;margin:0}
+.daytitle{font-weight:600;color:var(--muted);font-size:13px;margin:6px 2px -2px}
 .status.Done{color:var(--checked);background:var(--checked-bg)}
 .ret{color:var(--bad);font-size:12px;font-weight:600}
 tr.over td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
@@ -98,13 +118,10 @@ td.ck input,th.ck input{width:auto}
 <script>RBAuth.guard("roster");</script>
 </head>
 <body>
-<header>
-  <div>
-    <a href="../" class="back">← Dashboard</a>
-    <h1>Mali &amp; House Cleaning Roster</h1>
-  </div>
-  <div class="who" id="who"><span>Signed in as <b id="whoName"></b> (<span id="whoRole"></span>)</span>
-    <button type="button" id="btnLogout">Sign out</button></div>
+<header class="app">
+  <div class="top"><a href="../" class="back">← Dashboard</a><span><span id="whoRole" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" id="btnLogout">Sign out</button></span></div>
+  <h1>Salam, <span id="whoName"></span></h1>
+  <div class="sub" id="hSub">Mali &amp; House Cleaning Roster</div>
 </header>
 
 <main id="appView">
@@ -113,8 +130,8 @@ td.ck input,th.ck input{width:auto}
       <button role="tab" id="tab-Gardening" aria-selected="true">Mali (Gardening)</button>
       <button role="tab" id="tab-Cleaning" aria-selected="false">Cleaning</button>
     </div>
-    <div class="views" id="views"></div>
   </div>
+  <nav class="views" id="views" aria-label="Sections"></nav>
   <div class="msg" id="msg" role="status"></div>
   <div class="printhead" id="printHead"></div>
   <div id="view"></div>
@@ -206,10 +223,10 @@ function demo(q){
 }
 
 /* ---------- views per role ---------- */
-const VIEWS={admin:[["schedule","Monthly schedule"],["template","Template"],["record","Main record"]],
-  supervisor:[["todo","My jobs"],["record","Main record"]],hod:[["verify","To verify"],["record","Main record"]]};
-const myViews=()=>VIEWS[USER.role]||[["record","Main record"]];
-function drawViews(){$("views").innerHTML=myViews().map(([id,t])=>`<button type="button" data-v="${id}" aria-pressed="${id===VIEW}">${t}</button>`).join("");}
+const VIEWS={admin:[["schedule","Month","📅"],["template","Template","📝"],["record","Record","📚"]],
+  supervisor:[["todo","Today","✅"],["record","Record","📚"]],hod:[["verify","To verify","🔍"],["record","Record","📚"]]};
+const myViews=()=>VIEWS[USER.role]||[["record","Record","📚"]];
+function drawViews(){$("views").innerHTML=myViews().map(([id,t,ic])=>`<button type="button" data-v="${id}" aria-pressed="${id===VIEW}"><span class="ic" aria-hidden="true">${ic}</span>${t}</button>`).join("");}
 $("views").addEventListener("click",e=>{const b=e.target.closest("[data-v]");if(!b)return;VIEW=b.dataset.v;drawViews();render();});
 document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener("click",()=>{TAB=b.id.slice(4);document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute("aria-selected",x===b));history.replaceState(null,"","#"+TAB.toLowerCase());render();}));
 const tabLabel=()=>TAB==="Gardening"?"Mali (Gardening)":"Cleaning";
@@ -225,22 +242,22 @@ function loading(){$("view").innerHTML='<div class="empty">Loading…</div>';}
 function failed(e){$("view").innerHTML=`<div class="empty">Could not load: ${esc(e.message)}</div>`;}
 
 async function render(){
-  $("printHead").textContent="";loading();
+  $("printHead").textContent="";$("hSub").textContent="Mali & House Cleaning Roster";loading();
   try{({schedule:vSchedule,template:vTemplate,record:vRecord,todo:vTodo,verify:vVerify})[VIEW]();}catch(e){failed(e);}
 }
 
 /* Supervisor: pending jobs up to today */
 async function vTodo(){
   try{ROWS=sortRows((await api("list",{status:"Pending",upToToday:true})).rows);}catch(e){return failed(e);}
+  $("hSub").textContent=ROWS.length?`${ROWS.length} job${ROWS.length>1?"s":""} left (${tabLabel()})`:`All done for today (${tabLabel()})`;
   const t=today();
   $("view").innerHTML=`<div class="panel"><h3>${tabLabel()}: jobs to mark done</h3>
     <p class="hint">Jobs for today and any earlier day still not done. Press <b>Done</b> after checking the work; the date and time are saved automatically and the job goes to the HOD.</p>
     ${ROWS.length?`<div class="tools"><button type="button" class="primary" id="doneSel">Done: selected</button><span class="dim" id="selN"></span></div>`:""}</div>
-    <div class="tablewrap"><table><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Select all"></th><th>Date</th><th>Area</th><th>Worker</th><th>Remarks</th><th></th></tr></thead><tbody>
-    ${ROWS.map(o=>`<tr class="${o.Date<t?"over":""}"><td class="ck"><input type="checkbox" class="sel" value="${o.ID}"></td><td>${fmtDate(o.Date)}<br><span class="dim">${dayName(o.Date)}${o.Date<t?' · <span class="late">overdue</span>':""}</span></td>
-      <td class="work">${esc(o.Area)}${o["Return Note"]?`<br><span class="ret">Returned: ${esc(o["Return Note"])}</span>`:""}</td><td>${esc(o.Worker)}</td>
-      <td><input class="rm" data-rm="${o.ID}" value="done" aria-label="Remarks"></td><td><button class="primary" data-done="${o.ID}">Done</button></td></tr>`).join("")||'<tr><td colspan="6" class="empty">All jobs up to today are done. Well done!</td></tr>'}
-    </tbody></table></div>`;
+    ${ROWS.length?`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="all" style="width:auto"> Select all</label>`:""}
+    ${cardsByDay(ROWS,o=>`<div class="jc ${o.Date<t?"over":""}"><div class="h"><div><div class="t">${esc(o.Area)}</div><div class="m">${esc(o.Worker)}${o.Date<t?' · <span class="late">overdue</span>':""}</div>
+      ${o["Return Note"]?`<div class="ret">Returned: ${esc(o["Return Note"])}</div>`:""}</div><input type="checkbox" class="sel ck" value="${o.ID}" aria-label="Select"></div>
+      <div class="row"><input class="rm" data-rm="${o.ID}" value="done" aria-label="Remarks"><button class="primary big" data-done="${o.ID}">✓ Done</button></div></div>`)||'<div class="empty">All jobs up to today are done. Well done!</div>'}`;
   wireSel();
   $("view").onclick=async e=>{const b=e.target.closest("[data-done]");if(b)await step("done",[b.dataset.done],document.querySelector(`[data-rm="${b.dataset.done}"]`).value);
     if(e.target.id==="doneSel"){const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");await step("done",ids,"done");}};
@@ -248,20 +265,22 @@ async function vTodo(){
 /* HOD: done jobs waiting */
 async function vVerify(){
   try{ROWS=sortRows((await api("list",{status:"Done"})).rows);}catch(e){return failed(e);}
+  $("hSub").textContent=ROWS.length?`${ROWS.length} job${ROWS.length>1?"s":""} waiting for you (${tabLabel()})`:`Nothing to verify (${tabLabel()})`;
   $("view").innerHTML=`<div class="panel"><h3>${tabLabel()}: done by supervisor, waiting for you</h3>
     <p class="hint"><b>Verify</b> sends the job to the main record. <b>Return</b> sends it back to the supervisor with your note.</p>
     ${ROWS.length?`<div class="tools"><button type="button" class="primary" id="verSel">Verify: selected</button><span class="dim" id="selN"></span></div>`:""}</div>
-    <div class="tablewrap"><table><thead><tr><th class="ck"><input type="checkbox" id="all" aria-label="Select all"></th><th>Date</th><th>Area</th><th>Worker</th><th>Done by supervisor</th><th>Your remarks</th><th></th></tr></thead><tbody>
-    ${ROWS.map(o=>`<tr><td class="ck"><input type="checkbox" class="sel" value="${o.ID}"></td><td>${fmtDate(o.Date)}<br><span class="dim">${dayName(o.Date)}</span></td><td class="work">${esc(o.Area)}</td><td>${esc(o.Worker)}</td>
-      <td>${stampCell(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}</td><td><input class="rm" data-rm="${o.ID}" value="ok" aria-label="Remarks"></td>
-      <td><div class="acts"><button class="primary" data-ver="${o.ID}">Verify</button><button data-ret="${o.ID}">Return</button></div></td></tr>`).join("")||'<tr><td colspan="7" class="empty">Nothing waiting for verification.</td></tr>'}
-    </tbody></table></div>`;
+    ${ROWS.length?`<label style="display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" id="all" style="width:auto"> Select all</label>`:""}
+    ${cardsByDay(ROWS,o=>`<div class="jc"><div class="h"><div><div class="t">${esc(o.Area)}</div><div class="m">${esc(o.Worker)}</div></div><input type="checkbox" class="sel ck" value="${o.ID}" aria-label="Select"></div>
+      ${stampCell(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}
+      <div class="row"><input class="rm" data-rm="${o.ID}" value="ok" aria-label="Remarks"><button class="primary big" data-ver="${o.ID}">✓ Verify</button><button class="big" data-ret="${o.ID}">Return</button></div></div>`)||'<div class="empty">Nothing waiting for verification.</div>'}`;
   wireSel();
   $("view").onclick=async e=>{const rm=id=>document.querySelector(`[data-rm="${id}"]`).value;let b;
     if(b=e.target.closest("[data-ver]"))await step("verify",[b.dataset.ver],rm(b.dataset.ver));
     else if(b=e.target.closest("[data-ret]")){const v=rm(b.dataset.ret);if(!v||v==="ok")return say("Write in remarks why you are returning it, then press Return.","bad");await step("return",[b.dataset.ret],v);}
     else if(e.target.id==="verSel"){const ids=selected();if(!ids.length)return say("Tick the jobs first.","bad");await step("verify",ids,"ok");}};
 }
+function cardsByDay(list,card){if(!list.length)return "";const g={};list.forEach(o=>(g[o.Date]=g[o.Date]||[]).push(o));
+  return Object.keys(g).sort().map(d=>`<div class="daytitle">${d===today()?"Today":DAYS[new Date(d+"T00:00:00").getDay()]}, ${fmtDate(d)}</div><div class="cards">${g[d].map(card).join("")}</div>`).join("");}
 function wireSel(){const a=$("all");if(!a)return;const upd=()=>{const n=selected().length;if($("selN"))$("selN").textContent=n?n+" selected":"";};
   a.onchange=()=>{document.querySelectorAll(".sel").forEach(c=>c.checked=a.checked);upd();};document.querySelectorAll(".sel").forEach(c=>c.onchange=upd);}
 const selected=()=>[...document.querySelectorAll(".sel:checked")].map(c=>c.value);
