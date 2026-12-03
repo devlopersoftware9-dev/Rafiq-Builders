@@ -5,7 +5,7 @@
 (function (root) {
   "use strict";
   // Paste the Apps Script web app link here once it is deployed, so every computer uses it.
-  const DEFAULT_API = "";
+  const DEFAULT_API = "https://script.google.com/macros/s/AKfycbxiWSRTBXbN_aWKHQ6mdgfbcOu2Ce5TeeDuKvFJfuwhJcuSJXkF6OZe2ReBBy_W2Lhm/exec";
 
   const TOOLS = [
     { id: "cheque", name: "Cheque Printer" },
