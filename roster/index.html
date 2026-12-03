@@ -120,18 +120,12 @@ table.tpl{min-width:760px}
 td.ck,th.ck{width:30px;text-align:center}
 td.ck input,th.ck input{width:auto}
 </style>
-<script>
-(function(){var T={purple:["#534AB7","#1D9E75"],teal:["#0F6E56","#185FA5"],blue:["#185FA5","#3B6D11"],green:["#3B6D11","#BA7517"],orange:["#B85C12","#0F6E56"],red:["#A32D2D","#185FA5"],pink:["#993556","#0F6E56"],dark:["#2C2C2A","#1D9E75"]};
-var k="purple",m="auto";try{k=localStorage.getItem("rb-colour")||k;m=localStorage.getItem("rb-mode")||m;}catch(e){}
-var c=T[k]||T.purple,r=document.documentElement;r.style.setProperty("--brand",c[0]);r.style.setProperty("--brand2",c[1]);if(m!=="auto")r.setAttribute("data-theme",m);
-window.RB_THEMES=T;})();
-</script>
-<script src="../auth.js?v=1"></script>
+<script src="../auth.js?v=1"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("roster");</script>
 </head>
 <body>
 <header class="app">
-  <div class="top"><a href="../" class="back">← Dashboard</a><span><span id="whoRole" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" id="btnTheme" aria-label="Colour scheme">🎨 Colours</button> <button type="button" id="btnLogout">Sign out</button></span></div>
+  <div class="top"><a href="../" class="back">← Dashboard</a><span><span id="whoRole" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" id="btnTheme" data-rb-theme aria-label="Colour scheme">🎨 Colours</button> <button type="button" id="btnLogout">Sign out</button></span></div>
   <h1>Salam, <span id="whoName"></span></h1>
   <div class="sub" id="hSub">Mali &amp; House Cleaning Roster</div>
 </header>
@@ -406,18 +400,6 @@ function editDlg(o){const f=$("dlgForm");
   if($("eX"))$("eX").onclick=()=>{$("dlg").close();step("delete",[o.ID]);};
   f.onsubmit=async e=>{e.preventDefault();try{await api("edit",{row:{ID:o.ID,Date:$("eD").value,Area:$("eA").value.trim(),Worker:$("eW").value.trim()}});$("dlg").close();say("Job updated.");vSchedule();}catch(err){$("eM").textContent=err.message;$("eM").className="msg show bad";}};
   $("dlg").showModal();}
-
-/* ---------- colour scheme ---------- */
-$("btnTheme").onclick=()=>{const f=$("dlgForm"),T=window.RB_THEMES;let k=localStorage.getItem("rb-colour")||"purple",m=localStorage.getItem("rb-mode")||"auto";
-  const names={purple:"Purple",teal:"Teal",blue:"Blue",green:"Green",orange:"Orange",red:"Maroon",pink:"Pink",dark:"Charcoal"};
-  const draw=()=>{f.innerHTML=`<h2>Colour scheme</h2><p class="hint">Pick the colours you like. They are saved on this device.</p>
-    <div class="swatches">${Object.keys(T).map(n=>`<button type="button" data-c="${n}" aria-pressed="${n===k}" style="background:linear-gradient(135deg,${T[n][0]} 60%,${T[n][1]} 60%)">${names[n]}</button>`).join("")}</div>
-    <p class="hint" style="margin-top:4px">Background</p><div class="modes">${[["auto","Automatic"],["light","Light"],["dark","Dark"]].map(([v,t])=>`<button type="button" data-m="${v}" aria-pressed="${v===m}">${t}</button>`).join("")}</div>
-    <div class="btns"><button type="submit" class="primary">Done</button></div>`;};
-  const apply=()=>{const r=document.documentElement;r.style.setProperty("--brand",T[k][0]);r.style.setProperty("--brand2",T[k][1]);if(m==="auto")r.removeAttribute("data-theme");else r.setAttribute("data-theme",m);
-    try{localStorage.setItem("rb-colour",k);localStorage.setItem("rb-mode",m);}catch(e){}};
-  draw();f.onclick=e=>{const b=e.target.closest("[data-c],[data-m]");if(!b)return;if(b.dataset.c)k=b.dataset.c;else m=b.dataset.m;apply();draw();};
-  f.onsubmit=e=>{e.preventDefault();$("dlg").close();};$("dlg").onclose=null;$("dlg").showModal();};
 
 /* ---------- start ---------- */
 $("whoName").textContent=USER.name;$("whoRole").textContent=ROLE[USER.role]||USER.role;

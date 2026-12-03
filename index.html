@@ -68,7 +68,7 @@ th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 [hidden]{display:none!important}
 </style>
-<script src="auth.js?v=1"></script>
+<script src="auth.js?v=1"></script><script src="theme.js?v=1"></script>
 </head>
 <body>
 <header>
@@ -78,7 +78,7 @@ th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
     <p id="sub">Sign in with your PIN to see your tools.</p>
   </div>
   <div class="who" id="who" hidden>Signed in as <b id="whoName"></b> (<span id="whoRole"></span>)
-    <button type="button" id="btnUsers" hidden style="background:#1d4ed8;color:#fff;border:0;padding:8px 14px;border-radius:8px;font-weight:600">⚙ Settings – Users &amp; PINs</button><button type="button" id="btnOut">Sign out</button></div>
+    <button type="button" id="btnUsers" hidden style="background:var(--accent);color:#fff;border:0;padding:8px 14px;border-radius:8px;font-weight:600">⚙ Settings – Users &amp; PINs</button><button type="button" id="btnOut">Sign out</button></div>
 </header>
 <main>
   <div class="demo" id="demo" hidden>Demo mode: users are examples kept in this browser only. Connect the Google Sheet under Users &amp; access &gt; Settings to share users across computers.</div>
