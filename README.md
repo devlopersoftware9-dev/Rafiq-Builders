@@ -113,4 +113,8 @@ every difference, builds the BRS and a JV booking sheet, and downloads it all as
 - Workflow: book the JVs in the school system, export the ledger again and upload it, then
   Close period. The closing balances become the next opening and open items are checked again.
 - Data is saved in the browser (localStorage `rb-recon-v1`); Download backup moves it.
+- Computer folder (Chrome/Edge): choose a folder with `Statements/` (PDFs) and `GL/` (Excel) once.
+  Each account then has **Create reconciliation from computer folder**: it joins that account's
+  statements by opening/closing balance and takes its ledger lines (GL account code, or a file
+  named with the account's last 4 digits) for the same dates. Nothing is created automatically.
 - `recon-core.js` has no page code, so it can be tested in Node.

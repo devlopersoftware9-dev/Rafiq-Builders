@@ -93,7 +93,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=3"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=1"></script>
+<script src="recon-core.js?v=2"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -114,6 +114,8 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
       <label>Account number<input id="aNumber" placeholder="e.g. 0123-456789012"></label>
       <label>Short name<input id="aShort" placeholder="e.g. Main school"></label>
       <label>Ledger account head (used in JVs)<input id="aHead" placeholder="e.g. UBL Bank A/C 456789012"></label>
+      <label>GL account code (for the GL Excel in the folder)<input id="aGl" placeholder="e.g. 1-01-002"></label>
+      <label>Ledger balance before the GL's first entry<input id="aGlOpen" inputmode="decimal" placeholder="Only for the first period"></label>
     </div>
     <p class="small muted" style="margin:0">Leave the account number empty to fill it from the first statement you upload.</p>
     <div class="msg bad" id="aMsg" hidden></div>
@@ -179,7 +181,12 @@ function viewBanks() {
       return `<a class="card ${b.ready ? "" : "soon"}" href="#/bank/${b.id}"><div class="big">${esc(b.name)}</div><div class="small muted">${esc(b.full)}</div>
         <div>${b.ready ? `<span class="tag good">Statement format ready</span>` : `<span class="tag warn">Statement format not added yet</span>`} <span class="tag">${n} account${n === 1 ? "" : "s"}</span></div></a>`;
     }).join("")}</div>
+    <div class="card"><h3>Computer folder</h3><div class="small" id="fdName">Checking…</div>
+      <div class="small muted">Choose the folder that holds a <b>Statements</b> folder (bank PDFs) and a <b>GL</b> folder (the ledger Excel). Each account then gets a button to build its reconciliation from these files. Nothing is uploaded; files are read on this computer.</div>
+      <div class="btns"><button type="button" id="fdPick">Choose folder</button></div></div>
     <p class="small muted">Everything is saved in this browser on this computer. Use <b>Download backup</b> to keep a copy or move it to another computer.</p>`;
+  folderLabel().then(t => { $("fdName").innerHTML = t; });
+  $("fdPick").onclick = async () => { try { await pickFolder(); $("fdName").innerHTML = await folderLabel(); } catch (e) { if (e.name !== "AbortError") alertBox(e.message, "bad"); } };
   $("bk").onclick = () => download(new Blob([JSON.stringify(DB)], { type: "application/json" }), "bank-reconciliation-backup-" + new Date().toISOString().slice(0, 10) + ".json");
   $("rs").onchange = async e => { const f = e.target.files[0]; if (!f) return;
     try { const d = JSON.parse(await f.text()); if (!d.accounts || !d.periods) throw new Error("Not a backup file");
@@ -206,11 +213,11 @@ function viewBank(bid) {
 }
 function acctDialog(a, bid) {
   $("acctDlgTitle").textContent = a ? "Edit account" : "Add an account";
-  $("aTitle").value = a ? a.title : ""; $("aNumber").value = a ? a.number : ""; $("aShort").value = a ? a.short : ""; $("aHead").value = a ? a.ledgerHead : "";
+  $("aTitle").value = a ? a.title : ""; $("aNumber").value = a ? a.number : ""; $("aShort").value = a ? a.short : ""; $("aHead").value = a ? a.ledgerHead : ""; $("aGl").value = a ? a.glCode || "" : ""; $("aGlOpen").value = a && a.glOpening != null ? a.glOpening : "";
   $("aMsg").hidden = true; $("aDel").hidden = !a;
   $("acctForm").onsubmit = e => {
     e.preventDefault();
-    const v = { title: $("aTitle").value.trim(), number: $("aNumber").value.trim(), short: $("aShort").value.trim(), ledgerHead: $("aHead").value.trim() };
+    const v = { title: $("aTitle").value.trim(), number: $("aNumber").value.trim(), short: $("aShort").value.trim(), ledgerHead: $("aHead").value.trim(), glCode: $("aGl").value.trim(), glOpening: $("aGlOpen").value.trim() === "" ? null : R.num($("aGlOpen").value) };
     if (!v.title) { $("aMsg").textContent = "Enter the account title."; $("aMsg").hidden = false; return; }
     const dup = v.number && DB.accounts.find(x => x !== a && normNo(x.number) === normNo(v.number));
     if (dup) { $("aMsg").textContent = "This account number is already added (" + (dup.short || dup.title) + ")."; $("aMsg").hidden = false; return; }
@@ -237,7 +244,8 @@ function viewAccount(aid) {
   const lc = lastClosed(aid);
   $("view").innerHTML = `
     <div class="bar"><div><h2>${esc(a.title)}</h2><div class="small muted">${esc(b.full)} · A/C ${esc(a.number || "not set")} · Ledger head: ${esc(a.ledgerHead || "not set")}</div></div>
-      <div class="btns"><button type="button" id="edit">Edit account</button><button type="button" class="primary" id="new">${draft ? "Continue reconciliation" : "+ New reconciliation"}</button></div></div>
+      <div class="btns"><button type="button" id="edit">Edit account</button>${draft ? "" : `<button type="button" class="primary" id="fromFd">📁 Create reconciliation from computer folder</button>`}<button type="button" ${draft ? 'class="primary"' : ""} id="new">${draft ? "Continue reconciliation" : "+ New reconciliation (upload files)"}</button></div></div>
+    <div id="fdMsg"></div>
     ${lc ? `<div class="chips">
       <div class="chip"><div class="l">Last closed period</div><div class="v">${esc(D(lc.stmt.from))} – ${esc(D(lc.stmt.to))}</div></div>
       <div class="chip"><div class="l">Bank closing balance</div><div class="v">${fmt(lc.stmt.closing)}</div></div>
@@ -254,6 +262,7 @@ function viewAccount(aid) {
       <td><a href="#/period/${p.id}">Open</a></td></tr>`; }).reverse().join("") || `<tr><td colspan="8" class="muted">No reconciliation yet. Click <b>+ New reconciliation</b> and upload a statement and the ledger.</td></tr>`}
     </tbody></table></div>`;
   $("edit").onclick = () => acctDialog(a, a.bank);
+  if ($("fromFd")) $("fromFd").onclick = () => fromFolder(a, null, $("fdMsg"));
   $("new").onclick = () => {
     if (draft) return go("#/period/" + draft.id);
     const p = { id: uid("p"), accountId: aid, status: "draft", created: new Date().toISOString(), decisions: {}, bf: lc ? lc.carryOut : [], prevId: lc ? lc.id : null, stmt: null, ledger: null, ledgerUploads: 0 };
@@ -290,6 +299,93 @@ async function readStatement(file, bank) {
   }
   throw new Error("Upload the statement as a PDF file.");
 }
+
+
+/* ---------------- computer folder (Chrome / Edge) ---------------- */
+const IDB = { db: null,
+  open() { return this.db || (this.db = new Promise((ok, no) => { const r = indexedDB.open("rb-recon-fs", 1); r.onupgradeneeded = () => r.result.createObjectStore("h"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); })); },
+  async get(k) { const db = await this.open(); return new Promise(ok => { const t = db.transaction("h").objectStore("h").get(k); t.onsuccess = () => ok(t.result); t.onerror = () => ok(null); }); },
+  async set(k, v) { const db = await this.open(); return new Promise(ok => { const t = db.transaction("h", "readwrite"); t.objectStore("h").put(v, k); t.oncomplete = ok; }); } };
+async function pickFolder() {
+  if (!window.showDirectoryPicker) throw new Error("Reading a computer folder needs Chrome or Edge on a computer.");
+  const h = await window.showDirectoryPicker({ id: "rb-recon", mode: "read" }); await IDB.set("root", h); return h;
+}
+async function folderLabel() {
+  if (!window.showDirectoryPicker) return `<span class="tag warn">Needs Chrome or Edge on a computer</span>`;
+  const h = await IDB.get("root").catch(() => null);
+  return h ? `Folder: <b>${esc(h.name)}</b>` : `<span class="tag warn">No folder chosen yet</span>`;
+}
+async function rootFolder() {
+  let h = await IDB.get("root").catch(() => null);
+  if (!h) h = await pickFolder();
+  if ((await h.queryPermission({ mode: "read" })) !== "granted" && (await h.requestPermission({ mode: "read" })) !== "granted") throw new Error("Permission to read the folder was not given.");
+  return h;
+}
+async function listFiles(dir, re, path, out) {
+  out = out || []; path = path || "";
+  for await (const [name, h] of dir.entries()) {
+    if (h.kind === "directory") await listFiles(h, re, path + name + "/", out);
+    else if (re.test(name)) { const f = await h.getFile(); out.push({ name: path + name, file: f }); }
+  }
+  return out;
+}
+async function sub(root, name) { for await (const [n, h] of root.entries()) if (h.kind === "directory" && n.toLowerCase() === name.toLowerCase()) return h; return null; }
+const PDFMETA = "rb-recon-pdfmeta";
+async function fromFolder(a, p, box) {
+  const say = (t, k) => { box.innerHTML = t ? `<div class="msg ${k}">${t}</div>` : ""; };
+  try {
+    const root = await rootFolder();
+    say("Reading the folder…", "info");
+    const prev = p ? (p.prevId ? period(p.prevId) : null) : lastClosed(a.id);
+    // statements: read every PDF once (cached by name, size and date), keep this account's
+    const sdir = (await sub(root, "Statements")) || root;
+    const pdfs = await listFiles(sdir, /\.pdf$/i);
+    let meta = {}; try { meta = JSON.parse(localStorage.getItem(PDFMETA)) || {}; } catch (e) {}
+    const mine = [], bad = [];
+    for (const f of pdfs) {
+      const key = f.name + "|" + f.file.size + "|" + f.file.lastModified;
+      if (meta[key] && !sameAccount(a.number, meta[key].acct)) continue;
+      try { say(`Reading ${esc(f.name)}…`, "info"); const st = await readStatement(f.file, a.bank);
+        meta[key] = { acct: st.accountNumber, from: st.from, to: st.to };
+        if (a.number ? sameAccount(a.number, st.accountNumber) : false) mine.push(Object.assign(st, { file: f.name })); }
+      catch (e) { meta[key] = { acct: "?" }; bad.push(f.name + ": " + e.message); }
+    }
+    try { localStorage.setItem(PDFMETA, JSON.stringify(meta)); } catch (e) {}
+    if (!a.number) throw new Error("Set this account's number first (Edit account), so its statements can be found.");
+    const ch = chainFor(a, mine, prev, p);
+    if (ch.error) throw new Error(ch.error + (bad.length ? " Files that could not be read: " + bad.join("; ") : ""));
+    // ledger: the GL Excel (code filter) or a file named with the account number
+    const gdir = (await sub(root, "GL")) || root;
+    const xls = (await listFiles(gdir, /\.(xlsx?|csv)$/i)).filter(f => !/^~\$/.test(f.name.split("/").pop()));
+    if (!xls.length) throw new Error("No Excel file found in the GL folder.");
+    let pick;
+    if (a.glCode) pick = xls.sort((x, y) => y.file.lastModified - x.file.lastModified)[0];
+    else { const tail = normNo(a.number).slice(-4); pick = xls.find(f => tail && f.name.includes(tail)); }
+    if (!pick) throw new Error(`No ledger file for this account in the GL folder. Either set the GL account code (Edit account), or name the file with the account's last 4 digits (e.g. ${esc(normNo(a.number).slice(-4))}_Bank.xls).`);
+    let rows = await readSheet(pick.file);
+    if (a.glCode) rows = R.glRows(rows, a.glCode);
+    let lg = R.parseLedger(rows);
+    if (a.glCode) { lg.opening = a.glOpening || 0; lg.lines.forEach(l => l.balance = NaN); }
+    const st = ch.stmt;
+    const after = prev ? prev.stmt.to : dayBefore(st.from);
+    const cut = R.cutLedger(lg, after, st.to);
+    if (!cut.lines.length) throw new Error(`No entries for this account in ${esc(pick.name)} between ${D(after)} and ${D(st.to)}.`);
+    if (!p) { p = { id: uid("p"), accountId: a.id, status: "draft", created: new Date().toISOString(), decisions: {}, bf: prev ? prev.carryOut : [], prevId: prev ? prev.id : null, ledgerUploads: 0 }; DB.periods.push(p); }
+    p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true;
+    save(); go("#/period/" + p.id); if (location.hash === "#/period/" + p.id) viewPeriod(p.id);
+    const notes = [];
+    if (cut.later) notes.push(`${cut.later} ledger entr${cut.later === 1 ? "y is" : "ies are"} after ${D(st.to)} (the statement end) and will be in the next period.`);
+    if (ch.notJoined) notes.push(`${ch.notJoined} later statement(s) did not join on: their opening balance does not follow on.`);
+    if (bad.length) notes.push("Could not read: " + bad.join("; "));
+    if (notes.length) alertBox(notes.join(" "), "warn");
+  } catch (e) { if (e.name !== "AbortError") say(esc(e.message), "bad"); else say("", ""); }
+}
+function chainFor(a, mine, prev, p) {
+  const r = R.chainStatements(mine, prev ? prev.stmt.closing : null, prev ? prev.stmt.to : null);
+  if (r.error) return r;
+  return { stmt: r.stmt, files: r.used.map(i => mine[i].file), notJoined: r.notJoined };
+}
+function dayBefore(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
 
 /* ---------------- one period ---------------- */
 let RES = null, TAB = "summary";
@@ -336,10 +432,11 @@ function uploadsHtml(p) {
     <div class="drop ${p.ledger ? "done" : ""}"><h3>2. Ledger from the school system (Excel)</h3>
       ${p.ledger ? `<div class="small">✓ ${esc(p.ledgerFile || "Ledger")} · ${p.ledger.lines.length} entries · upload ${p.ledgerUploads || 1}</div>` : `<div class="small muted">Export the bank account ledger for the same dates (Excel or CSV).</div>`}
       <label>${p.ledger ? "Upload the ledger again (after booking JVs)" : "Choose file"}<input type="file" id="fLed" accept=".xls,.xlsx,.csv"></label></div>
-  </div><div id="upMsg"></div>`;
+  </div><div class="btns"><button type="button" id="reFd">📁 Read again from computer folder</button><span class="small muted">Use this after you refresh and save the GL Excel.</span></div><div id="upMsg"></div>`;
 }
 function wireUploads(p, a) {
   const say = (t, k) => { $("upMsg").innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
+  $("reFd").onclick = () => fromFolder(a, p, $("upMsg"));
   $("fStmt").onchange = async e => {
     const f = e.target.files[0]; if (!f) return; say("Reading the statement…", "info");
     try {

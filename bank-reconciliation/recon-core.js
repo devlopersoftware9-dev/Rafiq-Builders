@@ -136,6 +136,7 @@
     for (let c = 0; c < ncol; c++) {
       if (used.has(c)) continue;
       const vals = data.slice(0, 80).map(r => r && r[c]).filter(v => v != null && String(v).trim() && typeof v !== "number");
+      if (vals.length > 3 && new Set(vals.map(v => String(v).trim())).size === 1) continue; // same in every row (e.g. account code in a GL)
       if (vals.length) text.push({ c, n: vals.length, len: vals.reduce((s, v) => s + String(v).length, 0) / vals.length });
     }
     // doc #: short codes; details: longest text; narration: the rest
@@ -402,6 +403,53 @@
       synthetic: it.synthetic || "", from: it.from || ((res.stmt.from || "") + " to " + (res.stmt.to || "")) }));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, sig, gap, nameKey, suggestGroups };
+
+  /* ------------------------------------------------------------------ folder mode helpers */
+  // Join several statements of one account into one, in date order. startBalance: the last closing (or null).
+  // Returns {stmt, used:[i...], error}
+  const money = n => (+n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+  function chainStatements(list, startBalance, afterDate) {
+    const seen = new Set();
+    let cands = list.map((s, i) => Object.assign({ i }, s)).filter(s => {
+      const k = s.from + "|" + s.to + "|" + s.opening + "|" + s.closing; if (seen.has(k)) return false; seen.add(k); return true; })
+      .filter(s => !afterDate || s.to > afterDate)
+      .sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1);
+    if (!cands.length) return { error: afterDate ? "No statement in the folder for this account after " + fmtDate(afterDate) + "." : "No statement in the folder for this account." };
+    let bal = startBalance, chain = [];
+    if (bal == null) { chain.push(cands[0]); bal = cands[0].closing; cands = cands.slice(1); }
+    for (;;) {
+      const nx = cands.find(s => Math.abs(s.opening - bal) < 0.01 && (!chain.length || s.from >= chain[chain.length - 1].to));
+      if (!nx) break;
+      chain.push(nx); bal = nx.closing; cands = cands.filter(s => s !== nx);
+    }
+    if (!chain.length) {
+      const f = cands[0];
+      return { error: "The statements in the folder do not continue from the last closing balance " + money(startBalance) + ". The earliest one opens with " + money(f.opening) + " on " + fmtDate(f.from) + ". A statement may be missing." };
+    }
+    const lines = [].concat(...chain.map(s => s.lines.map(l => Object.assign({}, l))));
+    lines.forEach((l, k) => { l.id = "B" + (k + 1); l.n = k + 1; });
+    const first = chain[0], last = chain[chain.length - 1];
+    const later = cands.filter(s => s.from > last.to);
+    return { used: chain.map(s => s.i), notJoined: later.length, stmt: Object.assign({}, first, { from: first.from, to: last.to, opening: first.opening, closing: last.closing, lines,
+      breaks: [].concat(...chain.map(s => s.breaks || [])) }) };
+  }
+  // Ledger entries after afterDate (exclusive) up to toDate (inclusive). Opening = balance just before.
+  function cutLedger(lg, afterDate, toDate) {
+    let bal = lg.opening; const before = [], keep = [];
+    lg.lines.forEach(l => { if (afterDate && l.date <= afterDate) { before.push(l); bal = r2(bal + l.debit - l.credit); } else if (!toDate || l.date <= toDate) keep.push(Object.assign({}, l)); });
+    const later = lg.lines.length - before.length - keep.length;
+    let b = bal; keep.forEach((l, k) => { l.id = "L" + (k + 1); l.n = k + 1; b = r2(b + l.debit - l.credit); l.balance = b; });
+    return Object.assign({}, lg, { opening: r2(bal), closing: r2(b), lines: keep, from: keep.length ? keep[0].date : "", to: keep.length ? keep[keep.length - 1].date : "", breaks: [], later });
+  }
+  // GL with many accounts: keep the header and the rows of one account (code or name in any text cell).
+  function glRows(rows, code) {
+    const c = String(code || "").trim().toLowerCase(); if (!c) return rows;
+    const low = v => String(v == null ? "" : v).trim().toLowerCase();
+    const hi = rows.findIndex(r => r && r.some(x => low(x) === "debit") && r.some(x => low(x) === "credit"));
+    const hit = r => r && r.some(x => { const t = low(x); return t === c || t.startsWith(c + " ") || t.startsWith(c + "-") || t.startsWith(c + ":") || t.endsWith(" " + c); });
+    return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
+  }
+
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, chainStatements, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);
