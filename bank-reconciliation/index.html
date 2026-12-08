@@ -344,6 +344,7 @@ async function fromFolder(a, p, box) {
     const prev = p ? (p.prevId ? period(p.prevId) : null) : lastClosed(a.id);
     // statements: read every PDF once (cached by name, size and date), keep this account's
     const sdir = (await sub(root, "Statements")) || root;
+    say(`Reading folder "${esc(root.name)}"…`, "info");
     const pdfs = await listFiles(sdir, /\.pdf$/i);
     let meta = {}; try { meta = JSON.parse(localStorage.getItem(PDFMETA)) || {}; } catch (e) {}
     const mine = [], bad = [];
@@ -360,9 +361,12 @@ async function fromFolder(a, p, box) {
     const ch = chainFor(a, mine, prev, p);
     if (ch.error) throw new Error(ch.error + (mine.length ? " Statements found for this account: " + mine.map(m => m.file.split("/").pop() + " (" + D(m.from) + " to " + D(m.to) + ")").join(", ") + "." : " No statement in the folder has this account number (" + a.number + ").") + (bad.length ? " Files that could not be read: " + bad.join("; ") : ""));
     // ledger: the GL Excel (code filter) or a file named with the account number
-    const gdir = (await sub(root, "GL")) || root;
-    const xls = (await listFiles(gdir, /\.(xlsx?|csv)$/i)).filter(f => !/^~\$/.test(f.name.split("/").pop()));
-    if (!xls.length) throw new Error("No Excel file found in the GL folder.");
+    const gsub = await sub(root, "GL"), gdir = gsub || root;
+    const xls = (await listFiles(gdir, /\.(xlsx?|xlsb|csv)$/i)).filter(f => !/^~\$/.test(f.name.split("/").pop()));
+    if (!xls.length) {
+      const seen = (await listFiles(gdir, /./)).map(f => f.name).slice(0, 8);
+      throw new Error(`No Excel file found in "${root.name}${gsub ? "/" + gsub.name : ""}".` + (gsub ? "" : ` The chosen folder "${root.name}" has no GL folder inside it: click Choose folder on the Banks page and pick the main folder (the one that holds both Statements and GL).`) + (seen.length ? " Files there: " + seen.join(", ") : ""));
+    }
     const tail = normNo(a.number).slice(-4);
     xls.sort((x, y) => y.file.lastModified - x.file.lastModified);
     let pick = xls.find(f => tail && f.name.split("/").pop().includes(tail)); // a ledger file just for this account
@@ -372,7 +376,8 @@ async function fromFolder(a, p, box) {
     const st = ch.stmt;
     const after = prev ? prev.stmt.to : dayBefore(st.from);
     if (glMode) {
-      say(`Reading ${esc(pick.name)}… (a big GL can take a minute)`, "info");
+      const mb = Math.round(pick.file.size / 1e6);
+      say(`Reading ${esc(pick.name)} (${mb} MB)…` + (mb > 30 ? " This file is very big and may make the browser stop. Export the GL from 1 April only." : ""), mb > 30 ? "warn" : "info");
       const all = R.glAll(await readAllSheets(pick.file));
       const accts = R.glAccounts(all);
       if (!a.glCode) { // find the GL account whose name has this account number
