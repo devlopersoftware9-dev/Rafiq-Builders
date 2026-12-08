@@ -483,6 +483,45 @@
     return { used: chain.map(s => s.i), notJoined: later.length, stmt: Object.assign({}, first, { from: first.from, to: last.to, opening: first.opening, closing: last.closing, lines,
       breaks: [].concat(...chain.map(s => s.breaks || [])) }) };
   }
+
+  // Month-wise period from any set of statements of one account (overlapping, long or short).
+  // afterDate: last closed date (the month starts the day after). startBalance: bank balance at the end of afterDate.
+  // Without a closed period, the month of the earliest statement is used.
+  function addDays(iso, n) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+  function monthEnd(iso) { const d = new Date(iso.slice(0, 7) + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); }
+  function buildMonth(list, startBalance, afterDate) {
+    list = list.filter(s => s.from && s.to);
+    if (!list.length) return { error: "No statement in the folder for this account." };
+    let cur = afterDate, bal = startBalance;
+    if (!cur) { const first = list.slice().sort((a, b) => a.from < b.from ? -1 : 1)[0]; cur = addDays(first.from, -1); bal = first.opening; }
+    const start = addDays(cur, 1); let end = monthEnd(start); if (end === start) end = monthEnd(addDays(start, 1));
+    const used = [], lines = [];
+    while (cur < end) {
+      const next = addDays(cur, 1);
+      const cov = list.filter(s => s.from <= next && s.to >= next).sort((a, b) => a.to > b.to ? -1 : a.to < b.to ? 1 : 0);
+      if (!cov.length) {
+        const latest = list.reduce((m, s) => s.to > m ? s.to : m, "");
+        return { error: latest < next ? `The statements for this account go up to ${fmtDate(latest)}. To make the ${monName(start.slice(0, 7))} reconciliation, put a statement in the folder that runs to at least ${fmtDate(end)}.`
+          : `No statement covers ${fmtDate(next)}. A statement for the days from ${fmtDate(next)} is missing.`, month: start };
+      }
+      // the statement whose balance at the end of "cur" agrees with ours
+      const balAt = s => { const b = s.lines.filter(l => l.date <= cur); return b.length ? b[b.length - 1].balance : s.opening; };
+      const s = cov.find(x => Math.abs(balAt(x) - bal) < 0.01);
+      if (!s) return { error: `The statements do not agree with the last closing balance ${money(bal)} on ${fmtDate(cur)}: ` + cov.map(x => (x.file || "statement") + " shows " + money(balAt(x))).join(", ") + ".", month: start };
+      const upto = s.to < end ? s.to : end;
+      const part = s.lines.filter(l => l.date > cur && l.date <= upto);
+      part.forEach(l => lines.push(Object.assign({}, l)));
+      if (part.length) bal = part[part.length - 1].balance;
+      if (!used.includes(s)) used.push(s);
+      cur = upto;
+    }
+    lines.forEach((l, k) => { l.id = "B" + (k + 1); l.n = k + 1; });
+    const base = used[0];
+    const breaks = []; let b = startBalance == null ? (base.lines.filter(l => l.date <= addDays(start, -1)).pop() || { balance: base.opening }).balance : startBalance;
+    const opening = b;
+    lines.forEach(l => { const e = r2(b + l.credit - l.debit); if (Math.abs(e - l.balance) > 0.009) breaks.push({ n: l.n, date: l.date, expected: e, shown: l.balance }); b = l.balance; });
+    return { used: used.map(u => list.indexOf(u)), stmt: Object.assign({}, base, { from: start, to: end, opening: r2(opening), closing: r2(bal), lines, breaks }) };
+  }
   // Ledger entries after afterDate (exclusive) up to toDate (inclusive). Opening = balance just before.
   function cutLedger(lg, afterDate, toDate) {
     let bal = lg.opening; const before = [], keep = [];
@@ -500,6 +539,6 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, glAll, glAccounts, parseGL, chainStatements, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -93,7 +93,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=3"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=4"></script>
+<script src="recon-core.js?v=5"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -182,7 +182,7 @@ function viewBanks() {
         <div>${b.ready ? `<span class="tag good">Statement format ready</span>` : `<span class="tag warn">Statement format not added yet</span>`} <span class="tag">${n} account${n === 1 ? "" : "s"}</span></div></a>`;
     }).join("")}</div>
     <div class="card"><h3>Computer folder</h3><div class="small" id="fdName">Checking…</div>
-      <div class="small muted">Choose the folder that holds a <b>Statements</b> folder (bank PDFs) and a <b>GL</b> folder (the ledger Excel). Each account then gets a button to build its reconciliation from these files. Nothing is uploaded; files are read on this computer.</div>
+      <div class="small muted">Choose the folder that holds a <b>Statements</b> folder (bank PDFs of any dates, for all accounts) and a <b>GL</b> folder (the ledger Excel). Reconciliations are made one calendar month at a time. Each account then gets a button to build its reconciliation from these files. Nothing is uploaded; files are read on this computer.</div>
       <div class="btns"><button type="button" id="fdPick">Choose folder</button></div></div>
     <p class="small muted">Everything is saved in this browser on this computer. Use <b>Download backup</b> to keep a copy or move it to another computer.</p>`;
   folderLabel().then(t => { $("fdName").innerHTML = t; });
@@ -244,7 +244,7 @@ function viewAccount(aid) {
   const lc = lastClosed(aid);
   $("view").innerHTML = `
     <div class="bar"><div><h2>${esc(a.title)}</h2><div class="small muted">${esc(b.full)} · A/C ${esc(a.number || "not set")} · Ledger head: ${esc(a.ledgerHead || "not set")}</div></div>
-      <div class="btns"><button type="button" id="edit">Edit account</button>${draft ? "" : `<button type="button" class="primary" id="fromFd">📁 Create reconciliation from computer folder</button>`}<button type="button" ${draft ? 'class="primary"' : ""} id="new">${draft ? "Continue reconciliation" : "+ New reconciliation (upload files)"}</button></div></div>
+      <div class="btns"><button type="button" id="edit">Edit account</button>${draft ? "" : `<button type="button" class="primary" id="fromFd">📁 Create ${lc ? esc(R.fmtDate(R.monthEnd(dayAfter(lc.stmt.to))).slice(3)) + " " : ""}reconciliation from computer folder</button>`}<button type="button" ${draft ? 'class="primary"' : ""} id="new">${draft ? "Continue reconciliation" : "+ New reconciliation (upload files)"}</button></div></div>
     <div id="fdMsg"></div>
     ${lc ? `<div class="chips">
       <div class="chip"><div class="l">Last closed period</div><div class="v">${esc(D(lc.stmt.from))} – ${esc(D(lc.stmt.to))}</div></div>
@@ -416,10 +416,12 @@ async function fromFolder(a, p, box) {
   } catch (e) { if (e.name !== "AbortError") say(esc(e.message), "bad"); else say("", ""); }
 }
 function chainFor(a, mine, prev, p) {
-  const r = R.chainStatements(mine, prev ? prev.stmt.closing : null, prev ? prev.stmt.to : null);
+  // always one calendar month: the month after the last closed period
+  const r = R.buildMonth(mine, prev ? prev.stmt.closing : null, prev ? prev.stmt.to : null);
   if (r.error) return r;
-  return { stmt: r.stmt, files: r.used.map(i => mine[i].file), notJoined: r.notJoined };
+  return { stmt: r.stmt, files: r.used.map(i => mine[i].file), notJoined: 0 };
 }
+function dayAfter(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }
 function dayBefore(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
 
 /* ---------------- one period ---------------- */
