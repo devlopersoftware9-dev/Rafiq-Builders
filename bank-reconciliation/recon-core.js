@@ -404,6 +404,49 @@
   }
 
 
+
+  /* ------------------------------------------------------------------ school GL (all accounts, Dr/Cr, may run over several sheets) */
+  // sheets: [rows, rows, ...]. Columns found by name: Document No., Trans Date, Account Code, Account Desc, Subs. Code, SubsideryName, Dr, Cr.
+  // A sheet without its own header row uses the columns of the sheet before it.
+  function glColumns(r) {
+    const low = (r || []).map(v => String(v == null ? "" : v).trim().toLowerCase().replace(/[.\s]+/g, " ").trim());
+    const f = (...names) => low.findIndex(h => names.some(n => h === n || h.startsWith(n)));
+    const c = { doc: f("document no", "doc no", "voucher"), date: f("trans date", "date"), code: f("account code"), desc: f("account desc", "account name"),
+      sub: f("subs code", "sub code"), subName: f("subsideryname", "subsidiaryname", "subsidiary name", "subsidery name"), dr: f("dr", "debit"), cr: f("cr", "credit"), nar: f("narration", "description", "remarks") };
+    return c.code >= 0 && c.dr >= 0 && c.cr >= 0 && c.date >= 0 ? c : null;
+  }
+  function glAll(sheets) {
+    let cols = null; const out = [];
+    sheets.forEach(rows => { let start = 0;
+      const hi = rows.slice(0, 15).findIndex(r => glColumns(r)); if (hi >= 0) { cols = glColumns(rows[hi]); start = hi + 1; }
+      if (!cols) return;
+      for (let i = start; i < rows.length; i++) { const r = rows[i]; if (!r) continue; const d = isoDate(r[cols.date]); if (!d) continue;
+        out.push({ doc: String(r[cols.doc] == null ? "" : r[cols.doc]).trim(), date: d, code: String(r[cols.code] == null ? "" : r[cols.code]).trim(), desc: cols.desc >= 0 ? String(r[cols.desc] || "").trim() : "",
+          sub: cols.sub >= 0 && r[cols.sub] != null ? String(r[cols.sub]).trim() : "", subName: cols.subName >= 0 ? String(r[cols.subName] || "").trim() : "", nar: cols.nar >= 0 ? String(r[cols.nar] || "").trim() : "",
+          dr: num(r[cols.dr]) || 0, cr: num(r[cols.cr]) || 0 }); } });
+    if (!cols) throw new Error("Could not find the GL columns (Account Code, Trans Date, Dr, Cr).");
+    return out;
+  }
+  // Bank-like accounts in the GL, to choose from.
+  function glAccounts(rows) {
+    const m = new Map(); rows.forEach(r => { const k = r.code; if (!m.has(k)) m.set(k, { code: k, desc: r.desc, n: 0 }); m.get(k).n++; });
+    return [...m.values()].sort((a, b) => a.code < b.code ? -1 : 1);
+  }
+  function parseGL(rows, code, opening) {
+    code = String(code || "").trim();
+    const byDoc = new Map(); rows.forEach(r => { if (!byDoc.has(r.doc)) byDoc.set(r.doc, []); byDoc.get(r.doc).push(r); });
+    const mine = rows.filter(r => r.code === code && (r.dr || r.cr));
+    const lines = mine.map((r, k) => {
+      const other = (byDoc.get(r.doc) || []).filter(x => x !== r && x.code !== code);
+      const who = [...new Set(other.concat([r]).filter(x => x.subName).map(x => (x.sub ? x.sub.padStart(5, "0") + "-" : "") + x.subName))].slice(0, 3).join(", ");
+      const heads = [...new Set(other.map(x => x.desc).filter(Boolean))].slice(0, 2).join(", ");
+      return { id: "L" + (k + 1), side: "ledger", n: k + 1, date: r.date, text: who || heads, narration: [r.nar, heads].filter(Boolean).join(" · "), doc: r.doc,
+        debit: r.dr, credit: r.cr, balance: NaN, dir: r.dr > 0 ? "in" : "out", amt: r2(r.dr || r.cr) };
+    }).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+    let bal = r2(opening || 0); lines.forEach((l, k) => { l.id = "L" + (k + 1); l.n = k + 1; bal = r2(bal + l.debit - l.credit); l.balance = bal; });
+    return { opening: r2(opening || 0), closing: bal, lines, breaks: [], from: lines.length ? lines[0].date : "", to: lines.length ? lines[lines.length - 1].date : "", title: code + " " + (mine[0] ? mine[0].desc : "") };
+  }
+
   /* ------------------------------------------------------------------ folder mode helpers */
   // Join several statements of one account into one, in date order. startBalance: the last closing (or null).
   // Returns {stmt, used:[i...], error}
@@ -450,6 +493,6 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, chainStatements, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, glAll, glAccounts, parseGL, chainStatements, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);

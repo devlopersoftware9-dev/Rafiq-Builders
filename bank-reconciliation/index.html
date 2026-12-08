@@ -93,7 +93,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=3"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=2"></script>
+<script src="recon-core.js?v=3"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -114,8 +114,8 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
       <label>Account number<input id="aNumber" placeholder="e.g. 0123-456789012"></label>
       <label>Short name<input id="aShort" placeholder="e.g. Main school"></label>
       <label>Ledger account head (used in JVs)<input id="aHead" placeholder="e.g. UBL Bank A/C 456789012"></label>
-      <label>GL account code (for the GL Excel in the folder)<input id="aGl" placeholder="e.g. 1-01-002"></label>
-      <label>Ledger balance before the GL's first entry<input id="aGlOpen" inputmode="decimal" placeholder="Only for the first period"></label>
+      <label>GL account code (for the GL Excel in the folder)<input id="aGl" placeholder="e.g. 03-02-010-0006"></label>
+      <label>Ledger balance at the start (e.g. on 30 June)<input id="aGlOpen" inputmode="decimal" placeholder="Only needed for the first period"></label>
     </div>
     <p class="small muted" style="margin:0">Leave the account number empty to fill it from the first statement you upload.</p>
     <div class="msg bad" id="aMsg" hidden></div>
@@ -288,6 +288,11 @@ async function readSheet(file) {
   const ws = wb.Sheets[wb.SheetNames[0]];
   return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
 }
+async function readAllSheets(file) {
+  if (!window.XLSX) throw new Error("The Excel reader has not loaded yet. Check the internet connection and try again.");
+  const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
+  return wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
+}
 async function readStatement(file, bank) {
   if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
     const items = await readPdf(file);
@@ -362,21 +367,39 @@ async function fromFolder(a, p, box) {
     if (a.glCode) pick = xls.sort((x, y) => y.file.lastModified - x.file.lastModified)[0];
     else { const tail = normNo(a.number).slice(-4); pick = xls.find(f => tail && f.name.includes(tail)); }
     if (!pick) throw new Error(`No ledger file for this account in the GL folder. Either set the GL account code (Edit account), or name the file with the account's last 4 digits (e.g. ${esc(normNo(a.number).slice(-4))}_Bank.xls).`);
-    let rows = await readSheet(pick.file);
-    if (a.glCode) rows = R.glRows(rows, a.glCode);
-    let lg = R.parseLedger(rows);
-    if (a.glCode) { lg.opening = a.glOpening || 0; lg.lines.forEach(l => l.balance = NaN); }
+    let lg, glNote = "";
     const st = ch.stmt;
     const after = prev ? prev.stmt.to : dayBefore(st.from);
+    if (a.glCode) {
+      say(`Reading ${esc(pick.name)}…`, "info");
+      const all = R.glAll(await readAllSheets(pick.file));
+      if (!all.some(r => r.code === a.glCode)) {
+        const banks = R.glAccounts(all).filter(x => /bank|ubl|meezan|bop|alfalah|mobilink|js /i.test(x.desc)).map(x => x.code + " " + x.desc);
+        throw new Error(`GL account code ${a.glCode} is not in ${pick.name}.` + (banks.length ? " Bank accounts in this file: " + banks.join("; ") + "." : ""));
+      }
+      if (!prev && a.glOpening == null) throw new Error("This is the first period, so the ledger opening is needed once: Edit account and fill in the ledger balance at the start (for example the balance on 30 June, the day before the GL export starts).");
+      lg = R.parseGL(all, a.glCode, prev ? 0 : a.glOpening);
+      if (prev) { // the GL export does not carry an opening: use the saved closing, and check the closed period was not changed
+        const inPrev = lg.lines.filter(l => l.date >= prev.ledger.from && l.date <= prev.stmt.to);
+        if (lg.from && lg.from <= prev.ledger.from) {
+          const mv = R.r2(inPrev.reduce((t, l) => t + l.debit - l.credit, 0)), saved = R.r2(prev.ledger.closing - prev.ledger.opening);
+          if (Math.abs(mv - saved) > 0.009) glNote = `Warning: entries in the closed period ${D(prev.ledger.from)} to ${D(prev.stmt.to)} were changed in the GL after it was closed (difference ${fmtS(R.r2(mv - saved))}). Check back-dated vouchers.`;
+        }
+      }
+    } else {
+      lg = R.parseLedger(await readSheet(pick.file));
+    }
     const cut = R.cutLedger(lg, after, st.to);
+    if (a.glCode && prev) { const dlt = R.r2(prev.ledger.closing - cut.opening); cut.opening = R.r2(cut.opening + dlt); cut.closing = R.r2(cut.closing + dlt); cut.lines.forEach(l => l.balance = R.r2(l.balance + dlt)); }
     if (!cut.lines.length) throw new Error(`No entries for this account in ${esc(pick.name)} between ${D(after)} and ${D(st.to)}.`);
     if (!p) { p = { id: uid("p"), accountId: a.id, status: "draft", created: new Date().toISOString(), decisions: {}, bf: prev ? prev.carryOut : [], prevId: prev ? prev.id : null, ledgerUploads: 0 }; DB.periods.push(p); }
-    p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true;
+    p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true; p.glNote = glNote;
     save(); go("#/period/" + p.id); if (location.hash === "#/period/" + p.id) viewPeriod(p.id);
     const notes = [];
     if (cut.later) notes.push(`${cut.later} ledger entr${cut.later === 1 ? "y is" : "ies are"} after ${D(st.to)} (the statement end) and will be in the next period.`);
     if (ch.notJoined) notes.push(`${ch.notJoined} later statement(s) did not join on: their opening balance does not follow on.`);
     if (bad.length) notes.push("Could not read: " + bad.join("; "));
+    if (glNote) notes.unshift(glNote);
     if (notes.length) alertBox(notes.join(" "), "warn");
   } catch (e) { if (e.name !== "AbortError") say(esc(e.message), "bad"); else say("", ""); }
 }
@@ -474,6 +497,7 @@ function checksHtml(p, a, prev) {
     else if (p.stmt) add(Math.abs(p.stmt.opening - p.ledger.opening) < 0.01 ? true : "w", `Opening: bank ${fmt(p.stmt.opening)}, ledger ${fmt(p.ledger.opening)}${Math.abs(p.stmt.opening - p.ledger.opening) < 0.01 ? " (same)" : " (difference " + fmtS(R.r2(p.stmt.opening - p.ledger.opening)) + ", listed as an item to book)"}`);
     if (p.stmt && p.ledger.to > p.stmt.to) add("w", `The ledger has entries after the statement end date (${esc(D(p.ledger.to))}). Export the ledger up to ${esc(D(p.stmt.to))}.`);
   }
+  if (p.glNote) add(false, esc(p.glNote));
   if (RES) add(Math.abs(RES.unexplained) < 0.01, Math.abs(RES.unexplained) < 0.01 ? "Every rupee of difference is explained by the items below" : `${fmtS(RES.unexplained)} of the difference is not explained. Check that the statement and ledger cover the same dates.`);
   return L.length ? `<div class="card"><h3>Checks</h3><ul class="checks">${L.join("")}</ul></div>` : "";
 }
