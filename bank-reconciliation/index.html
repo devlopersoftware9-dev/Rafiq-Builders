@@ -290,7 +290,7 @@ async function readSheet(file) {
 }
 async function readAllSheets(file) {
   if (!window.XLSX) throw new Error("The Excel reader has not loaded yet. Check the internet connection and try again.");
-  const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
+  const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true, dense: true });
   return wb.SheetNames.map(n => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }));
 }
 async function readStatement(file, bank) {
@@ -363,20 +363,27 @@ async function fromFolder(a, p, box) {
     const gdir = (await sub(root, "GL")) || root;
     const xls = (await listFiles(gdir, /\.(xlsx?|csv)$/i)).filter(f => !/^~\$/.test(f.name.split("/").pop()));
     if (!xls.length) throw new Error("No Excel file found in the GL folder.");
-    let pick;
-    if (a.glCode) pick = xls.sort((x, y) => y.file.lastModified - x.file.lastModified)[0];
-    else { const tail = normNo(a.number).slice(-4); pick = xls.find(f => tail && f.name.includes(tail)); }
-    if (!pick) throw new Error(`No ledger file for this account in the GL folder. Either set the GL account code (Edit account), or name the file with the account's last 4 digits (e.g. ${esc(normNo(a.number).slice(-4))}_Bank.xls).`);
+    const tail = normNo(a.number).slice(-4);
+    xls.sort((x, y) => y.file.lastModified - x.file.lastModified);
+    let pick = xls.find(f => tail && f.name.split("/").pop().includes(tail)); // a ledger file just for this account
+    const glMode = !pick;
+    if (!pick) pick = xls[0]; // otherwise the newest Excel is the GL with all accounts
     let lg, glNote = "";
     const st = ch.stmt;
     const after = prev ? prev.stmt.to : dayBefore(st.from);
-    if (a.glCode) {
-      say(`Reading ${esc(pick.name)}…`, "info");
+    if (glMode) {
+      say(`Reading ${esc(pick.name)}… (a big GL can take a minute)`, "info");
       const all = R.glAll(await readAllSheets(pick.file));
-      if (!all.some(r => r.code === a.glCode)) {
-        const banks = R.glAccounts(all).filter(x => /bank|ubl|meezan|bop|alfalah|mobilink|js /i.test(x.desc)).map(x => x.code + " " + x.desc);
-        throw new Error(`GL account code ${a.glCode} is not in ${pick.name}.` + (banks.length ? " Bank accounts in this file: " + banks.join("; ") + "." : ""));
+      const accts = R.glAccounts(all);
+      if (!a.glCode) { // find the GL account whose name has this account number
+        const no = normNo(a.number), hit = accts.filter(x => no && normNo(x.desc).endsWith(no.slice(-9)));
+        if (hit.length === 1) a.glCode = hit[0].code;
       }
+      if (!a.glCode || !all.some(r => r.code === a.glCode)) {
+        const banks = accts.filter(x => /^03-02-010/.test(x.code) || /bank|ubl|meezan|bop|alfalah|mobilink/i.test(x.desc)).map(x => x.code + " " + x.desc);
+        throw new Error((a.glCode ? `GL account code ${a.glCode} is not in ${pick.name}.` : `Could not find this account (${a.number}) in ${pick.name}. Set its GL account code under Edit account.`) + (banks.length ? " Bank accounts in this file: " + banks.join("; ") + "." : ""));
+      }
+      save();
       if (!prev && a.glOpening == null) throw new Error("This is the first period, so the ledger opening is needed once: Edit account and fill in the ledger balance at the start (for example the balance on 30 June, the day before the GL export starts).");
       lg = R.parseGL(all, a.glCode, prev ? 0 : a.glOpening);
       if (prev) { // the GL export does not carry an opening: use the saved closing, and check the closed period was not changed
@@ -390,7 +397,7 @@ async function fromFolder(a, p, box) {
       lg = R.parseLedger(await readSheet(pick.file));
     }
     const cut = R.cutLedger(lg, after, st.to);
-    if (a.glCode && prev) { const dlt = R.r2(prev.ledger.closing - cut.opening); cut.opening = R.r2(cut.opening + dlt); cut.closing = R.r2(cut.closing + dlt); cut.lines.forEach(l => l.balance = R.r2(l.balance + dlt)); }
+    if (glMode && prev) { const dlt = R.r2(prev.ledger.closing - cut.opening); cut.opening = R.r2(cut.opening + dlt); cut.closing = R.r2(cut.closing + dlt); cut.lines.forEach(l => l.balance = R.r2(l.balance + dlt)); }
     if (!cut.lines.length) throw new Error(`No entries for this account in ${esc(pick.name)} between ${D(after)} and ${D(st.to)}.`);
     if (!p) { p = { id: uid("p"), accountId: a.id, status: "draft", created: new Date().toISOString(), decisions: {}, bf: prev ? prev.carryOut : [], prevId: prev ? prev.id : null, ledgerUploads: 0 }; DB.periods.push(p); }
     p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true; p.glNote = glNote;
