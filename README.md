@@ -14,6 +14,7 @@ Tools dashboard: https://devlopersoftware9-dev.github.io/Rafiq-Builders/
 |---|---|---|
 | Cheque Printer | `cheque-printer/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/cheque-printer/ |
 | Mali & House Cleaning Roster | `roster/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/roster/ |
+| Bank Reconciliation | `bank-reconciliation/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/bank-reconciliation/ |
 | All Vehicles (placeholder) | `vehicles/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vehicles/ |
 
 ### Adding a new tool
@@ -98,3 +99,18 @@ the server date and time, plus remarks. Late checks (after the finish date) are 
 Data is kept in a Google Sheet through a Google Apps Script web app (`roster/apps-script/Code.gs`,
 setup steps at the top of that file). Users and PINs are in the sheet's *Users* tab (roles: admin,
 supervisor, hod). Without a connected sheet the page runs in demo mode (PINs 1234 / 1111 / 2222).
+
+## Bank Reconciliation
+
+Banks, then accounts, then saved reconciliations. For each period upload the bank statement (PDF)
+and the ledger exported from the school system (Excel/CSV). The tool matches the entries, lists
+every difference, builds the BRS and a JV booking sheet, and downloads it all as Excel.
+
+- Statement formats: UBL (more banks are added in `recon-core.js`).
+- Matching: same amount and date; same amount a few days apart; one bank entry for several fees
+  of one family (by parent name); one fee paid in two bank entries; JV totals booked later; and
+  possible matches (same name, close amount) that the user confirms.
+- Workflow: book the JVs in the school system, export the ledger again and upload it, then
+  Close period. The closing balances become the next opening and open items are checked again.
+- Data is saved in the browser (localStorage `rb-recon-v1`); Download backup moves it.
+- `recon-core.js` has no page code, so it can be tested in Node.

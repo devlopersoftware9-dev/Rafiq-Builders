@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Reconciliation · Rafiq Builders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--accent:var(--brand,#534AB7);--accent-ink:#fff;
+  --good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;--info:#1d4ed8;--info-bg:#e8efff;
+  --display:"Fraunces",Georgia,serif;--body:"IBM Plex Sans","Segoe UI",Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;
+  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;
+  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
+header.app{background:var(--accent);color:#fff;padding:14px 18px 16px}
+header.app .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header.app a{color:#fff;text-decoration:none;opacity:.92;font-size:13px}
+header.app h1{font:600 22px/1.2 var(--display);margin:6px 0 0}
+header.app .sub{font-size:13px;opacity:.9}
+header.app button{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12.5px;padding:5px 10px}
+.crumbs{font-size:13px;margin-top:4px;opacity:.95}
+.crumbs a{text-decoration:underline;text-underline-offset:2px}
+main{padding:16px 18px 40px;max-width:1300px;margin:0 auto;display:grid;gap:14px}
+button,input,select{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:6px 9px;width:100%}
+label{display:grid;gap:3px;font-size:12.5px;font-weight:500;color:var(--muted)}
+h2{font:600 18px/1.2 var(--display);margin:0}
+h3{font-size:15px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;align-content:start}
+a.card{color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+a.card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.card .big{font:600 19px/1.2 var(--body)}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.tag{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-weight:500}
+.tag.good{background:var(--good-bg);color:var(--good);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.tag.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.tag.info{background:var(--info-bg);color:var(--info);border-color:transparent}
+.soon{border-style:dashed;opacity:.85}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tw{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--card);position:sticky;top:0;z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.d{white-space:nowrap}
+tr.tot td{font-weight:600;border-top:2px solid var(--line)}
+tr.sec td{background:var(--paper);font-weight:600}
+tr.red td{background:var(--bad-bg)}
+tr.key td{font-weight:700}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chip .v{font:600 18px/1.2 var(--body);font-variant-numeric:tabular-nums}
+.chip .l{font-size:12px;color:var(--muted)}
+.chip.good .v{color:var(--good)}.chip.bad .v{color:var(--bad)}.chip.warn .v{color:var(--warn)}
+.checks{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.checks li{display:flex;gap:8px;align-items:flex-start;font-size:13.5px}
+.checks .i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700}
+.checks .ok .i{background:var(--good-bg);color:var(--good)}.checks .no .i{background:var(--bad-bg);color:var(--bad)}.checks .wa .i{background:var(--warn-bg);color:var(--warn)}
+.up{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;display:grid;gap:8px;background:var(--card)}
+.drop.done{border-style:solid;border-color:var(--good)}
+.drop input[type=file]{background:none;border:0;padding:0}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button{border:0;background:none;padding:7px 12px;border-radius:7px;font-weight:500;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.tabs .cnt{font-size:11px;opacity:.85;margin-left:3px}
+.msg{padding:10px 12px;border-radius:9px;font-size:13.5px}
+.msg.bad{background:var(--bad-bg);color:var(--bad)}.msg.good{background:var(--good-bg);color:var(--good)}.msg.info{background:var(--info-bg);color:var(--info)}.msg.warn{background:var(--warn-bg);color:var(--warn)}
+td select{min-width:170px}
+td input{min-width:200px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+dialog{border:0;border-radius:12px;padding:0;width:min(560px,96vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,30,.5)}
+.dlg{display:grid;gap:12px;padding:18px}
+.wrap{max-width:520px;white-space:normal}
+[hidden]{display:none!important}
+@media (max-width:640px){main{padding:12px}th,td{font-size:12.5px;padding:6px}}
+@media (prefers-reduced-motion: reduce){a.card{transition:none}a.card:hover{transform:none}}
+</style>
+<script src="../auth.js?v=3"></script><script src="../theme.js?v=1"></script>
+<script>RBAuth.guard("recon");</script>
+<script src="recon-core.js?v=1"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+<link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
+</head>
+<body>
+<header class="app">
+  <div class="top"><a href="../">← Dashboard</a>
+    <span><span id="who" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" data-rb-theme>🎨 Colours</button></span></div>
+  <h1 id="hTitle">Bank Reconciliation</h1>
+  <div class="crumbs" id="crumbs"></div>
+</header>
+<main id="view" aria-live="polite"></main>
+
+<dialog id="acctDlg" aria-label="Bank account">
+  <form class="dlg" id="acctForm" method="dialog">
+    <h2 id="acctDlgTitle">Add an account</h2>
+    <div class="form">
+      <label>Account title<input id="aTitle" required placeholder="e.g. School main account"></label>
+      <label>Account number<input id="aNumber" placeholder="e.g. 0123-456789012"></label>
+      <label>Short name<input id="aShort" placeholder="e.g. Main school"></label>
+      <label>Ledger account head (used in JVs)<input id="aHead" placeholder="e.g. UBL Bank A/C 456789012"></label>
+    </div>
+    <p class="small muted" style="margin:0">Leave the account number empty to fill it from the first statement you upload.</p>
+    <div class="msg bad" id="aMsg" hidden></div>
+    <div class="btns" style="justify-content:space-between"><button type="button" class="danger" id="aDel" hidden>Delete account</button>
+      <span class="btns"><button type="button" id="aCancel">Cancel</button><button type="submit" class="primary">Save</button></span></div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const R = window.Recon, A = window.RBAuth;
+const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs";
+const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+const BANKS = [
+  { id: "ubl", name: "UBL", full: "United Bank Limited", ready: true },
+  { id: "meezan", name: "Meezan Bank", full: "Meezan Bank" },
+  { id: "bop", name: "BOP", full: "The Bank of Punjab" },
+  { id: "alfalah", name: "Bank Alfalah", full: "Bank Alfalah" },
+  { id: "mobilink", name: "Mobilink Microfinance", full: "Mobilink Microfinance Bank" }
+];
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = n => { if (n == null || n === "" || isNaN(n)) return ""; const v = Math.round(n * 100) / 100; return v.toLocaleString("en-US", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+const fmtS = n => (n < 0 ? "(" + fmt(-n) + ")" : fmt(n));
+const D = iso => R.fmtDate(iso);
+const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ---------------- storage (this browser) ---------------- */
+const KEY = "rb-recon-v1";
+let DB = load();
+function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.accounts) return d; } catch (e) {} return { accounts: [], periods: [] }; }
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(DB)); return true; }
+  catch (e) { alertBox("Could not save: this browser's storage is full. Download a backup and delete old periods.", "bad"); return false; }
+}
+const acct = id => DB.accounts.find(a => a.id === id);
+const period = id => DB.periods.find(p => p.id === id);
+const periodsOf = aid => DB.periods.filter(p => p.accountId === aid).sort((a, b) => (a.stmt ? a.stmt.from : "9") < (b.stmt ? b.stmt.from : "9") ? -1 : 1);
+function lastClosed(aid, except) { const l = periodsOf(aid).filter(p => p.status === "closed" && p.id !== except); return l[l.length - 1] || null; }
+
+/* ---------------- routing ---------------- */
+addEventListener("hashchange", route);
+function go(h) { location.hash = h; }
+function route() {
+  const h = location.hash.replace(/^#\/?/, "").split("/");
+  window.scrollTo(0, 0);
+  if (h[0] === "bank" && h[1]) return viewBank(h[1]);
+  if (h[0] === "account" && h[1]) return viewAccount(h[1]);
+  if (h[0] === "period" && h[1]) return viewPeriod(h[1], h[2]);
+  viewBanks();
+}
+function head(title, crumbs) { $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : esc(c[0])).join(" › "); document.title = title + " · Rafiq Builders"; }
+function alertBox(t, kind) { const m = document.createElement("div"); m.className = "msg " + (kind || "info"); m.textContent = t; $("view").prepend(m); m.scrollIntoView({ block: "nearest" }); }
+
+/* ---------------- banks ---------------- */
+function viewBanks() {
+  head("Bank Reconciliation", [["Banks"]]);
+  $("view").innerHTML = `
+    <div class="bar"><div><h2>Banks</h2><div class="small muted">Choose a bank to see its accounts and their reconciliations.</div></div>
+      <div class="btns"><button type="button" id="bk">Download backup</button><label class="small" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer"><span class="tag">Restore backup</span><input type="file" id="rs" accept=".json" hidden></label></div></div>
+    <div class="grid">${BANKS.map(b => {
+      const n = DB.accounts.filter(a => a.bank === b.id).length;
+      return `<a class="card ${b.ready ? "" : "soon"}" href="#/bank/${b.id}"><div class="big">${esc(b.name)}</div><div class="small muted">${esc(b.full)}</div>
+        <div>${b.ready ? `<span class="tag good">Statement format ready</span>` : `<span class="tag warn">Statement format not added yet</span>`} <span class="tag">${n} account${n === 1 ? "" : "s"}</span></div></a>`;
+    }).join("")}</div>
+    <p class="small muted">Everything is saved in this browser on this computer. Use <b>Download backup</b> to keep a copy or move it to another computer.</p>`;
+  $("bk").onclick = () => download(new Blob([JSON.stringify(DB)], { type: "application/json" }), "bank-reconciliation-backup-" + new Date().toISOString().slice(0, 10) + ".json");
+  $("rs").onchange = async e => { const f = e.target.files[0]; if (!f) return;
+    try { const d = JSON.parse(await f.text()); if (!d.accounts || !d.periods) throw new Error("Not a backup file");
+      if (!confirm("Replace the data in this browser with this backup?")) return; DB = d; save(); viewBanks(); alertBox("Backup restored.", "good"); }
+    catch (err) { alertBox("Could not restore: " + err.message, "bad"); } };
+}
+
+/* ---------------- accounts of a bank ---------------- */
+function viewBank(bid) {
+  const b = BANKS.find(x => x.id === bid); if (!b) return viewBanks();
+  head(b.name + " accounts", [["Banks", "#/"], [b.name]]);
+  const list = DB.accounts.filter(a => a.bank === bid);
+  $("view").innerHTML = `
+    ${b.ready ? "" : `<div class="msg warn">The ${esc(b.full)} statement format has not been added yet. You can add accounts now; statements can be read once a sample statement has been set up.</div>`}
+    <div class="bar"><h2>${esc(b.full)}</h2><button type="button" class="primary" id="add">+ Add account</button></div>
+    <div class="grid">${list.map(a => {
+      const ps = periodsOf(a.id), last = ps[ps.length - 1], lc = lastClosed(a.id);
+      const st = !last ? `<span class="tag">No reconciliation yet</span>` : last.status === "closed" ? `<span class="tag good">Closed to ${esc(D(last.stmt.to))}</span>` : `<span class="tag warn">In progress</span>`;
+      return `<a class="card" href="#/account/${a.id}"><div class="big">${esc(a.short || a.title)}</div><div class="small muted">${esc(a.title)}</div>
+        <div class="small">A/C ${esc(a.number || "not set")}</div>
+        <div>${st}</div>${lc ? `<div class="small muted">Bank balance ${fmt(lc.stmt.closing)} on ${esc(D(lc.stmt.to))}</div>` : ""}</a>`;
+    }).join("") || `<div class="card"><div class="muted">No accounts yet. Click <b>+ Add account</b>.</div></div>`}</div>`;
+  $("add").onclick = () => acctDialog(null, bid);
+}
+function acctDialog(a, bid) {
+  $("acctDlgTitle").textContent = a ? "Edit account" : "Add an account";
+  $("aTitle").value = a ? a.title : ""; $("aNumber").value = a ? a.number : ""; $("aShort").value = a ? a.short : ""; $("aHead").value = a ? a.ledgerHead : "";
+  $("aMsg").hidden = true; $("aDel").hidden = !a;
+  $("acctForm").onsubmit = e => {
+    e.preventDefault();
+    const v = { title: $("aTitle").value.trim(), number: $("aNumber").value.trim(), short: $("aShort").value.trim(), ledgerHead: $("aHead").value.trim() };
+    if (!v.title) { $("aMsg").textContent = "Enter the account title."; $("aMsg").hidden = false; return; }
+    const dup = v.number && DB.accounts.find(x => x !== a && normNo(x.number) === normNo(v.number));
+    if (dup) { $("aMsg").textContent = "This account number is already added (" + (dup.short || dup.title) + ")."; $("aMsg").hidden = false; return; }
+    if (a) Object.assign(a, v); else DB.accounts.push(Object.assign({ id: uid("a"), bank: bid, heads: {} }, v));
+    save(); $("acctDlg").close(); route();
+  };
+  $("aDel").onclick = () => {
+    if (!a) return; const n = periodsOf(a.id).length;
+    if (!confirm(`Delete ${a.short || a.title}${n ? ` and its ${n} saved reconciliation${n > 1 ? "s" : ""}` : ""}? This cannot be undone.`)) return;
+    DB.periods = DB.periods.filter(p => p.accountId !== a.id); DB.accounts = DB.accounts.filter(x => x !== a); save(); $("acctDlg").close(); go("#/bank/" + a.bank);
+  };
+  $("aCancel").onclick = () => $("acctDlg").close();
+  $("acctDlg").showModal();
+}
+const normNo = s => String(s || "").replace(/\D/g, "").replace(/^0+/, "");
+function sameAccount(a, b) { const x = normNo(a), y = normNo(b); if (!x || !y) return true; return x.endsWith(y.slice(-9)) || y.endsWith(x.slice(-9)); }
+
+/* ---------------- one account: history ---------------- */
+function viewAccount(aid) {
+  const a = acct(aid); if (!a) return viewBanks();
+  const b = BANKS.find(x => x.id === a.bank);
+  head(a.short || a.title, [["Banks", "#/"], [b.name, "#/bank/" + b.id], [a.short || a.title]]);
+  const ps = periodsOf(aid), draft = ps.find(p => p.status !== "closed");
+  const lc = lastClosed(aid);
+  $("view").innerHTML = `
+    <div class="bar"><div><h2>${esc(a.title)}</h2><div class="small muted">${esc(b.full)} · A/C ${esc(a.number || "not set")} · Ledger head: ${esc(a.ledgerHead || "not set")}</div></div>
+      <div class="btns"><button type="button" id="edit">Edit account</button><button type="button" class="primary" id="new">${draft ? "Continue reconciliation" : "+ New reconciliation"}</button></div></div>
+    ${lc ? `<div class="chips">
+      <div class="chip"><div class="l">Last closed period</div><div class="v">${esc(D(lc.stmt.from))} – ${esc(D(lc.stmt.to))}</div></div>
+      <div class="chip"><div class="l">Bank closing balance</div><div class="v">${fmt(lc.stmt.closing)}</div></div>
+      <div class="chip"><div class="l">Ledger closing balance</div><div class="v">${fmt(lc.ledger.closing)}</div></div>
+      <div class="chip ${lc.carryOut.length ? "warn" : "good"}"><div class="l">Open items carried forward</div><div class="v">${lc.carryOut.length}</div></div></div>
+      <p class="small muted" style="margin:0">The next statement must start with an opening balance of <b>${fmt(lc.stmt.closing)}</b>, and the next ledger with <b>${fmt(lc.ledger.closing)}</b>.</p>` : ""}
+    <h3>Reconciliations</h3>
+    <div class="tw"><table><thead><tr><th>Period</th><th class="n">Bank opening</th><th class="n">Bank closing</th><th class="n">Ledger closing</th><th class="n">Difference</th><th class="n">Open items</th><th>Status</th><th></th></tr></thead><tbody>
+    ${ps.map(p => { const s = p.summary || {};
+      return `<tr><td class="d">${p.stmt ? esc(D(p.stmt.from) + " – " + D(p.stmt.to)) : "<span class='muted'>No statement yet</span>"}</td>
+      <td class="n">${p.stmt ? fmt(p.stmt.opening) : ""}</td><td class="n">${p.stmt ? fmt(p.stmt.closing) : ""}</td><td class="n">${p.ledger ? fmt(p.ledger.closing) : ""}</td>
+      <td class="n">${s.diff != null ? fmtS(s.diff) : ""}</td><td class="n">${s.open != null ? s.open : ""}</td>
+      <td>${p.status === "closed" ? `<span class="tag good">Closed</span>` : `<span class="tag warn">In progress</span>`}</td>
+      <td><a href="#/period/${p.id}">Open</a></td></tr>`; }).reverse().join("") || `<tr><td colspan="8" class="muted">No reconciliation yet. Click <b>+ New reconciliation</b> and upload a statement and the ledger.</td></tr>`}
+    </tbody></table></div>`;
+  $("edit").onclick = () => acctDialog(a, a.bank);
+  $("new").onclick = () => {
+    if (draft) return go("#/period/" + draft.id);
+    const p = { id: uid("p"), accountId: aid, status: "draft", created: new Date().toISOString(), decisions: {}, bf: lc ? lc.carryOut : [], prevId: lc ? lc.id : null, stmt: null, ledger: null, ledgerUploads: 0 };
+    DB.periods.push(p); save(); go("#/period/" + p.id);
+  };
+}
+
+/* ---------------- file readers ---------------- */
+let pdfjsLib = null;
+async function readPdf(file) {
+  if (!pdfjsLib) { pdfjsLib = await import(PDFJS); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const items = [];
+  for (let p = 1; p <= doc.numPages; p++) {
+    const tc = await (await doc.getPage(p)).getTextContent();
+    tc.items.forEach(it => { if (it.str && it.str.trim()) items.push({ page: p, x: it.transform[4], y: it.transform[5], str: it.str }); });
+  }
+  return items;
+}
+async function readSheet(file) {
+  if (!window.XLSX) throw new Error("The Excel reader has not loaded yet. Check the internet connection and try again.");
+  const wb = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", cellDates: true });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  return XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+}
+async function readStatement(file, bank) {
+  if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+    const items = await readPdf(file);
+    if (!items.length) throw new Error("No text found in this PDF. It may be a scanned picture; download the statement from internet banking instead.");
+    const all = items.map(i => i.str).join(" ");
+    if (bank === "ubl" && !/ubl|united bank/i.test(all)) throw new Error("This does not look like a UBL statement.");
+    if (bank !== "ubl") throw new Error("The statement format for this bank has not been added yet.");
+    return R.parseUBL(items);
+  }
+  throw new Error("Upload the statement as a PDF file.");
+}
+
+/* ---------------- one period ---------------- */
+let RES = null, TAB = "summary";
+function compute(p) {
+  const a = acct(p.accountId);
+  RES = p.stmt && p.ledger ? R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: a.heads }) : null;
+  if (RES) p.summary = { diff: R.r2(p.stmt.closing - p.ledger.closing), open: RES.open.length, unexplained: RES.unexplained, after: RES.ledgerAfter };
+  return RES;
+}
+function viewPeriod(pid, tab) {
+  const p = period(pid); if (!p) return viewBanks();
+  const a = acct(p.accountId), b = BANKS.find(x => x.id === a.bank);
+  if (tab) TAB = tab;
+  const label = p.stmt ? D(p.stmt.from) + " – " + D(p.stmt.to) : "New reconciliation";
+  head(a.short || a.title, [["Banks", "#/"], [b.name, "#/bank/" + b.id], [a.short || a.title, "#/account/" + a.id], [label]]);
+  compute(p);
+  const closed = p.status === "closed";
+  const prev = p.prevId ? period(p.prevId) : null;
+  const later = DB.periods.some(x => x.accountId === a.id && x.prevId === p.id);
+  $("view").innerHTML = `
+    <div class="bar"><div><h2>${esc(label)}</h2><div class="small muted">${esc(a.title)} · A/C ${esc(a.number || "not set")}</div></div>
+      <div class="btns">
+        ${RES ? `<button type="button" id="xl">⬇ Download Excel</button>` : ""}
+        ${closed ? (later ? "" : `<button type="button" id="reopen">Reopen</button>`) : `${RES ? `<button type="button" class="primary" id="close" ${Math.abs(RES.unexplained) > 0.009 ? "disabled" : ""}>Close period</button>` : ""}<button type="button" class="danger" id="del">Delete</button>`}
+      </div></div>
+    ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : uploadsHtml(p)}
+    ${checksHtml(p, a, prev)}
+    ${RES ? chipsHtml(p) + tabsHtml() + `<div id="tabBody"></div>` : ""}`;
+  if (!closed) wireUploads(p, a);
+  if (RES) { wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); }
+  if ($("close")) $("close").onclick = () => {
+    const n = RES.open.length;
+    if (!confirm(`Close this period?\n\n${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
+    p.status = "closed"; p.closedAt = new Date().toISOString(); p.carryOut = R.carryForward(RES); save(); viewPeriod(p.id);
+  };
+  if ($("reopen")) $("reopen").onclick = () => { if (!confirm("Reopen this period to change it?")) return; p.status = "draft"; delete p.carryOut; save(); viewPeriod(p.id); };
+  if ($("del")) $("del").onclick = () => { if (!confirm("Delete this reconciliation? The uploaded statement and ledger in it will be removed.")) return; DB.periods = DB.periods.filter(x => x !== p); save(); go("#/account/" + a.id); };
+}
+function uploadsHtml(p) {
+  return `<div class="up">
+    <div class="drop ${p.stmt ? "done" : ""}"><h3>1. Bank statement (PDF)</h3>
+      ${p.stmt ? `<div class="small">✓ ${esc(p.stmtFile || "Statement")} · ${p.stmt.lines.length} entries · ${esc(D(p.stmt.from))} to ${esc(D(p.stmt.to))}</div>` : `<div class="small muted">Download the statement from UBL internet banking as a PDF.</div>`}
+      <label>${p.stmt ? "Replace statement" : "Choose file"}<input type="file" id="fStmt" accept=".pdf,application/pdf"></label></div>
+    <div class="drop ${p.ledger ? "done" : ""}"><h3>2. Ledger from the school system (Excel)</h3>
+      ${p.ledger ? `<div class="small">✓ ${esc(p.ledgerFile || "Ledger")} · ${p.ledger.lines.length} entries · upload ${p.ledgerUploads || 1}</div>` : `<div class="small muted">Export the bank account ledger for the same dates (Excel or CSV).</div>`}
+      <label>${p.ledger ? "Upload the ledger again (after booking JVs)" : "Choose file"}<input type="file" id="fLed" accept=".xls,.xlsx,.csv"></label></div>
+  </div><div id="upMsg"></div>`;
+}
+function wireUploads(p, a) {
+  const say = (t, k) => { $("upMsg").innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
+  $("fStmt").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; say("Reading the statement…", "info");
+    try {
+      const st = await readStatement(f, a.bank);
+      if (a.number && st.accountNumber && !sameAccount(a.number, st.accountNumber)) throw new Error(`This statement is for account ${st.accountNumber}, not ${a.number}. Open the right account.`);
+      const prev = p.prevId ? period(p.prevId) : null;
+      if (prev && Math.abs(prev.stmt.closing - st.opening) > 0.009) throw new Error(`This statement opens with ${fmt(st.opening)} on ${D(st.from)}, but the last period closed with ${fmt(prev.stmt.closing)} on ${D(prev.stmt.to)}. Download the statement starting from ${D(prev.stmt.to)} so the opening balance matches.`);
+      if (!a.number && st.accountNumber && st.title && a.title && !confirm(`This statement is for "${st.title}" (${st.accountNumber}). Save it under "${a.short || a.title}"?`)) { say("", ""); return; }
+      if (!a.number && st.accountNumber) {
+        const other = DB.accounts.find(x => x !== a && sameAccount(x.number, st.accountNumber) && x.number);
+        if (other) throw new Error(`This statement is for ${other.short || other.title} (${other.number}).`);
+        a.number = st.accountNumber; if (!a.title || a.title === "New account") a.title = st.title;
+      }
+      p.stmt = st; p.stmtFile = f.name; save(); viewPeriod(p.id);
+    } catch (err) { say(err.message, "bad"); }
+  };
+  $("fLed").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; say("Reading the ledger…", "info");
+    try { const lg = R.parseLedger(await readSheet(f)); if (!lg.lines.length) throw new Error("No entries were found in this ledger file.");
+      p.ledger = lg; p.ledgerFile = f.name; p.ledgerUploads = (p.ledgerUploads || 0) + 1; save(); viewPeriod(p.id); }
+    catch (err) { say(err.message, "bad"); }
+  };
+}
+function checksHtml(p, a, prev) {
+  const L = [];
+  const add = (ok, t) => L.push(`<li class="${ok === true ? "ok" : ok === "w" ? "wa" : "no"}"><span class="i">${ok === true ? "✓" : ok === "w" ? "!" : "✕"}</span><span>${t}</span></li>`);
+  if (p.stmt) {
+    add(!a.number || sameAccount(a.number, p.stmt.accountNumber), `Statement account ${esc(p.stmt.accountNumber || "?")} (${esc(p.stmt.title || "")})`);
+    add(!p.stmt.breaks.length, p.stmt.breaks.length ? `The running balance breaks at ${p.stmt.breaks.length} line(s) of the statement, first at line ${p.stmt.breaks[0].n} (${esc(D(p.stmt.breaks[0].date))}). Some lines may not have been read.` : `All ${p.stmt.lines.length} statement lines read; the running balance agrees on every line`);
+    if (prev) add(Math.abs(prev.stmt.closing - p.stmt.opening) < 0.01, `Bank opening ${fmt(p.stmt.opening)} ${Math.abs(prev.stmt.closing - p.stmt.opening) < 0.01 ? "matches" : "does not match"} the last closing balance ${fmt(prev.stmt.closing)} (${esc(D(prev.stmt.to))})`);
+  }
+  if (p.ledger) {
+    add(!p.ledger.breaks.length ? true : "w", p.ledger.breaks.length ? `The ledger's balance column does not add up at ${p.ledger.breaks.length} line(s), first at line ${p.ledger.breaks[0].n}` : `All ${p.ledger.lines.length} ledger lines read; the balance column agrees`);
+    if (prev) add(Math.abs(prev.ledger.closing - p.ledger.opening) < 0.01 ? true : "w", Math.abs(prev.ledger.closing - p.ledger.opening) < 0.01 ? `Ledger opening ${fmt(p.ledger.opening)} matches the last ledger closing` : `Ledger opening ${fmt(p.ledger.opening)} is not the last ledger closing ${fmt(prev.ledger.closing)} (difference ${fmtS(R.r2(p.ledger.opening - prev.ledger.closing))}). If JVs were booked with dates in the last period, reopen that period and upload its ledger again first.`);
+    else if (p.stmt) add(Math.abs(p.stmt.opening - p.ledger.opening) < 0.01 ? true : "w", `Opening: bank ${fmt(p.stmt.opening)}, ledger ${fmt(p.ledger.opening)}${Math.abs(p.stmt.opening - p.ledger.opening) < 0.01 ? " (same)" : " (difference " + fmtS(R.r2(p.stmt.opening - p.ledger.opening)) + ", listed as an item to book)"}`);
+    if (p.stmt && p.ledger.to > p.stmt.to) add("w", `The ledger has entries after the statement end date (${esc(D(p.ledger.to))}). Export the ledger up to ${esc(D(p.stmt.to))}.`);
+  }
+  if (RES) add(Math.abs(RES.unexplained) < 0.01, Math.abs(RES.unexplained) < 0.01 ? "Every rupee of difference is explained by the items below" : `${fmtS(RES.unexplained)} of the difference is not explained. Check that the statement and ledger cover the same dates.`);
+  return L.length ? `<div class="card"><h3>Checks</h3><ul class="checks">${L.join("")}</ul></div>` : "";
+}
+function chipsHtml(p) {
+  const diff = R.r2(p.stmt.closing - p.ledger.closing);
+  const toBook = RES.open.filter(x => x.action !== "carry").length, carry = RES.carry.length;
+  return `<div class="chips">
+    <div class="chip"><div class="l">Bank closing (${esc(D(p.stmt.to))})</div><div class="v">${fmt(p.stmt.closing)}</div></div>
+    <div class="chip"><div class="l">Ledger closing</div><div class="v">${fmt(p.ledger.closing)}</div></div>
+    <div class="chip ${Math.abs(diff) < 0.01 ? "good" : "bad"}"><div class="l">Difference (bank − ledger)</div><div class="v">${fmtS(diff)}</div></div>
+    <div class="chip ${toBook ? "warn" : "good"}"><div class="l">Items to book by JV</div><div class="v">${toBook}</div></div>
+    <div class="chip"><div class="l">Timing items carried forward</div><div class="v">${carry}</div></div>
+    <div class="chip"><div class="l">Ledger after JVs</div><div class="v">${fmt(RES.ledgerAfter)}</div></div></div>`;
+}
+const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
+function tabsHtml() {
+  const cnt = { todo: RES.open.length, possible: RES.matches.filter(m => m.type === "possible").length, matched: RES.matches.filter(m => m.type !== "possible").length, bank: RES.stmt.lines.length, ledger: RES.ledger.lines.length };
+  return `<div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${t}${cnt[k] != null ? `<span class="cnt">${cnt[k]}</span>` : ""}</button>`).join("")}</div>`;
+}
+function wireTabs(p, a) { document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x === b)); drawTab(p, a); }); }
+const byId = id => RES.B.find(x => x.id === id) || RES.L.find(x => x.id === id);
+const ACT = { jv: "Book JV in ledger", reverse: "Reverse in ledger", carry: "Carry forward (timing)" };
+function actOptions(it) { const o = it.side === "bank" || it.synthetic === "diff" ? ["jv", "carry"] : ["reverse", "carry"]; return o.map(k => `<option value="${k}" ${it.action === k ? "selected" : ""}>${ACT[k]}</option>`).join(""); }
+function itText(it) { return it.side === "bank" ? it.text : [it.text, it.narration].filter(Boolean).join(" · "); }
+function brsRows() {
+  const g = (f) => RES.open.filter(f).reduce((s, x) => s + x.gap, 0), c = f => RES.open.filter(f).length;
+  const bIn = x => x.side === "bank" && x.dir === "in" && x.synthetic !== "opening", bOut = x => x.side === "bank" && x.dir === "out" && x.synthetic !== "opening", lIn = x => x.side === "ledger" && x.dir === "in", lOut = x => x.side === "ledger" && x.dir === "out";
+  const jv = f => x => f(x) && x.action !== "carry", cy = f => x => f(x) && x.action === "carry";
+  const op = x => x.synthetic === "opening";
+  return [
+    ["sec", "A. Balances"], ["", "Balance as per ledger on " + D(RES.stmt.to), RES.ledgerClose],
+    ["sec", "B. To book in the ledger (JV booking sheet)"],
+    ["", "Add: money received in the bank, not in the ledger", g(jv(bIn)), c(jv(bIn))],
+    ["", "Less: payments out of the bank, not in the ledger", g(jv(bOut)), c(jv(bOut))],
+    ["", "Less: ledger receipts to reverse (not deposited)", g(jv(lIn)), c(jv(lIn))],
+    ["", "Add: ledger payments to reverse", g(jv(lOut)), c(jv(lOut))],
+    ["", "Opening balance difference", g(jv(op)), c(jv(op))],
+    ["key", "Ledger balance after JVs", RES.ledgerAfter],
+    ["sec", "C. Timing items (carried to the next period)"],
+    ["", "Less: ledger receipts not yet in the bank", g(cy(lIn)), c(cy(lIn))],
+    ["", "Add: ledger payments not yet cleared by the bank", g(cy(lOut)), c(cy(lOut))],
+    ["", "Add / less: bank items to be entered later", g(cy(x => x.side === "bank")), c(cy(x => x.side === "bank"))],
+    ["key", "Adjusted balance (should equal the bank)", R.r2(RES.ledgerAfter + g(cy(() => true)))],
+    ["", "Balance as per bank statement on " + D(RES.stmt.to), RES.bankClose],
+    [Math.abs(RES.unexplained) > 0.009 ? "red" : "key", "Unexplained difference (should be 0)", RES.unexplained]
+  ];
+}
+function drawTab(p, a) {
+  const el = $("tabBody"), ro = p.status === "closed";
+  if (TAB === "summary") {
+    el.innerHTML = `<div class="tw"><table><thead><tr><th>Bank Reconciliation Statement</th><th class="n">Amount</th><th class="n">Entries</th></tr></thead><tbody>
+      ${brsRows().map(r => r[0] === "sec" ? `<tr class="sec"><td colspan="3">${esc(r[1])}</td></tr>` : `<tr class="${r[0]}"><td>${esc(r[1])}</td><td class="n">${fmtS(R.r2(r[2]))}</td><td class="n">${r[3] != null ? r[3] : ""}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="card small"><b>How to finish this period</b><ol style="margin:4px 0 0 18px;padding:0">
+        <li>Check <b>Items to action</b> and <b>Possible matches</b>. Change the action or account head where needed.</li>
+        <li>Book the entries on the <b>JV booking</b> tab in the school system (Download Excel gives the sheet).</li>
+        <li>Export the ledger again and upload it in box 2. The booked items will match, and only timing items stay open.</li>
+        <li>Click <b>Close period</b>. The closing balances become the next opening, and open items are checked again next time.</li></ol></div>`;
+  } else if (TAB === "todo") {
+    const rows = RES.open.slice().sort((x, y) => (x.side > y.side ? 1 : x.side < y.side ? -1 : x.date < y.date ? -1 : 1));
+    el.innerHTML = `<div class="tw"><table><thead><tr><th>Side</th><th>Date</th><th>Details</th><th class="n">In</th><th class="n">Out</th><th>Type</th><th>Action</th><th>Account head (JV)</th></tr></thead><tbody>
+      ${rows.map(it => `<tr><td>${it.side === "bank" ? "Bank only" : "Ledger only"}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}</td>
+        <td class="d">${esc(D(it.date))}</td><td class="wrap">${esc(itText(it))}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
+        <td class="n">${it.dir === "in" ? fmt(it.amt) : ""}</td><td class="n">${it.dir === "out" ? fmt(it.amt) : ""}</td><td class="small">${esc(it.cat)}</td>
+        <td><select data-act="${esc(R.sig(it))}" ${ro ? "disabled" : ""}>${actOptions(it)}</select></td>
+        <td><input data-head="${esc(R.sig(it))}" data-name="${esc(R.nameKey(it))}" value="${esc(it.head)}" ${ro || it.action === "carry" ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nothing to action. Everything matches.</td></tr>`}
+      </tbody></table></div>`;
+    el.querySelectorAll("[data-act]").forEach(s => s.onchange = () => { (p.decisions[s.dataset.act] = p.decisions[s.dataset.act] || {}).action = s.value; save(); viewPeriod(p.id); });
+    el.querySelectorAll("[data-head]").forEach(i => i.onchange = () => { const v = i.value.trim(); (p.decisions[i.dataset.head] = p.decisions[i.dataset.head] || {}).head = v;
+      if (i.dataset.name) { a.heads = a.heads || {}; a.heads[i.dataset.name] = v; } save(); compute(p); });
+  } else if (TAB === "possible") {
+    const ms = RES.matches.filter(m => m.type === "possible");
+    el.innerHTML = `<p class="small muted" style="margin:0">Same name and close amount, but not the same amount. Confirm if it is the same payment; the difference then becomes an item to book.</p>
+      <div class="tw"><table><thead><tr><th>Bank</th><th class="n">Bank amount</th><th>Ledger</th><th class="n">Ledger amount</th><th class="n">Difference</th><th>Decision</th></tr></thead><tbody>
+      ${ms.map(m => { const bb = byId(m.bank[0]), ll = byId(m.ledger[0]);
+        return `<tr><td class="wrap"><b>${esc(D(bb.date))}</b> ${esc(bb.text)}</td><td class="n">${fmt(bb.amt)}</td><td class="wrap"><b>${esc(D(ll.date))}</b> ${esc(itText(ll))}</td><td class="n">${fmt(ll.amt)}</td><td class="n">${fmtS(m.diff)}</td>
+        <td>${m.confirmed ? `<span class="tag good">Confirmed</span> ${ro ? "" : `<button type="button" data-pos="${esc(m.key)}" data-v="">Undo</button>`}` : ro ? `<span class="tag warn">Not decided</span>` : `<div class="btns"><button type="button" class="primary" data-pos="${esc(m.key)}" data-v="yes">Same payment</button><button type="button" data-pos="${esc(m.key)}" data-v="no">Not the same</button></div>`}</td></tr>`; }).join("") || `<tr><td colspan="6" class="muted">No possible matches.</td></tr>`}
+      </tbody></table></div>`;
+    el.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { (p.decisions[b.dataset.pos] = p.decisions[b.dataset.pos] || {}).possible = b.dataset.v; save(); viewPeriod(p.id); });
+  } else if (TAB === "jv") {
+    const jv = R.jvLines(RES, a.ledgerHead || (BANKS.find(x => x.id === a.bank).name + " Bank A/C " + (a.number || "")));
+    const dr = jv.reduce((s, j) => s + j.debit, 0), cr = jv.reduce((s, j) => s + j.credit, 0);
+    el.innerHTML = `<p class="small muted" style="margin:0">Debit on the bank account head raises the ledger bank balance; credit lowers it. JV numbers are temporary: enter the system's JV number when you book them. Timing items (carry forward) are not included.</p>
+      <div class="tw"><table><thead><tr><th>JV #</th><th>Date</th><th>Account head</th><th>Narration</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>
+      ${jv.map((j, i) => `<tr ${j.bank ? 'style="border-bottom:2px solid var(--line)"' : ""}><td class="d">${i && jv[i - 1].jv === j.jv ? "" : esc(j.jv)}</td><td class="d">${esc(D(j.date))}</td><td>${j.bank ? "<b>" + esc(j.head) + "</b>" : esc(j.head)}</td><td class="wrap small">${esc(j.narration)}</td><td class="n">${j.debit ? fmt(j.debit) : ""}</td><td class="n">${j.credit ? fmt(j.credit) : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No JVs needed.</td></tr>`}
+      ${jv.length ? `<tr class="tot"><td colspan="4">Total</td><td class="n">${fmt(dr)}</td><td class="n">${fmt(cr)}</td></tr>` : ""}</tbody></table></div>`;
+  } else if (TAB === "datewise") {
+    const dw = R.datewise(RES);
+    el.innerHTML = `<p class="small muted" style="margin:0">Totals for each day from both sides. Red rows have a difference that day. Running difference = bank balance − ledger balance at the end of the day.</p>
+      <div class="tw"><table><thead><tr><th>Date</th><th class="n">Bank in</th><th class="n">Ledger receipts</th><th class="n">Receipts diff.</th><th class="n">Bank out</th><th class="n">Ledger payments</th><th class="n">Payments diff.</th><th class="n">Day's diff.</th><th class="n">Running diff.</th><th class="n">Bank balance</th></tr></thead><tbody>
+      <tr><td>Opening</td><td colspan="7"></td><td class="n">${fmtS(R.r2(RES.stmt.opening - RES.ledger.opening))}</td><td class="n">${fmt(RES.stmt.opening)}</td></tr>
+      ${dw.map(g => `<tr class="${Math.abs(g.net) > 0.009 ? "red" : ""}"><td class="d">${esc(D(g.date))}</td><td class="n">${fmt(g.bIn)}</td><td class="n">${fmt(g.lIn)}</td><td class="n">${fmtS(g.inDiff)}</td><td class="n">${fmt(g.bOut)}</td><td class="n">${fmt(g.lOut)}</td><td class="n">${fmtS(g.outDiff)}</td><td class="n">${fmtS(g.net)}</td><td class="n">${fmtS(g.cum)}</td><td class="n">${g.bal != null ? fmt(g.bal) : ""}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  } else if (TAB === "matched") {
+    const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible" };
+    const ms = RES.matches.filter(m => m.type !== "possible" || m.confirmed);
+    el.innerHTML = `<div class="tw"><table><thead><tr><th>Match</th><th>Bank</th><th class="n">Bank amount</th><th>Ledger</th><th class="n">Ledger amount</th></tr></thead><tbody>
+      ${ms.map(m => { const bs = m.bank.map(byId), ls = m.ledger.map(byId);
+        return `<tr><td class="small"><span class="tag ${m.weak ? "warn" : m.type === "exact" ? "good" : "info"}">${T[m.type]}</span>${m.days ? `<div class="muted">${m.days > 0 ? m.days + " day(s) later in bank" : -m.days + " day(s) earlier in bank"}</div>` : ""}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ""}</td>
+        <td class="wrap small">${bs.map(x => `<div><b>${esc(D(x.date))}</b> ${esc(x.text)}</div>`).join("")}</td><td class="n">${bs.map(x => `<div>${fmt(x.amt)}</div>`).join("")}</td>
+        <td class="wrap small">${ls.map(x => `<div><b>${esc(D(x.date))}</b> ${esc(itText(x))}</div>`).join("")}</td><td class="n">${ls.map(x => `<div>${x.dir === "out" && m.type === "reversed" ? "(" + fmt(x.amt) + ")" : fmt(x.amt)}</div>`).join("")}</td></tr>`; }).join("")}
+      </tbody></table></div>`;
+  } else if (TAB === "bank" || TAB === "ledger") {
+    const isB = TAB === "bank", list = isB ? RES.B.filter(x => !x.bf && !x.synthetic) : RES.L.filter(x => !x.bf && !x.synthetic);
+    const st = x => { if (!x.m) return `<span class="tag bad">${isB ? "Bank only" : "Ledger only"}</span>`; const m = RES.matches.find(y => y.id === x.m); return m.type === "possible" && !m.confirmed ? `<span class="tag warn">Possible</span>` : `<span class="tag good">Matched</span>`; };
+    el.innerHTML = `<div class="tw"><table><thead><tr><th>#</th><th>Date</th><th>${isB ? "Particulars" : "Details"}</th>${isB ? "<th>Inst. no.</th>" : "<th>Doc #</th>"}<th class="n">${isB ? "Debit (out)" : "Debit (receipt)"}</th><th class="n">${isB ? "Credit (in)" : "Credit (payment)"}</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>
+      <tr><td></td><td class="d">${esc(D(isB ? RES.stmt.from : RES.ledger.from))}</td><td>Opening balance</td><td></td><td></td><td></td><td class="n">${fmt(isB ? RES.stmt.opening : RES.ledger.opening)}</td><td></td></tr>
+      ${list.map(x => `<tr><td>${x.n}</td><td class="d">${esc(D(x.date))}</td><td class="wrap small">${esc(isB ? x.text : itText(x))}</td><td class="small">${esc(isB ? x.inst : x.doc)}</td><td class="n">${x.debit ? fmt(x.debit) : ""}</td><td class="n">${x.credit ? fmt(x.credit) : ""}</td><td class="n">${fmt(x.balance)}</td><td>${st(x)}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  }
+}
+
+/* ---------------- Excel export ---------------- */
+function exportExcel(p, a) {
+  if (!window.XLSX) { alertBox("The Excel writer has not loaded yet. Check the internet connection and try again.", "bad"); return; }
+  const wb = XLSX.utils.book_new();
+  const dt = iso => iso ? new Date(iso + "T00:00:00") : "";
+  const sheet = (name, title, note, headRow, rows, widths) => {
+    const aoa = [[title], [note], [], headRow].concat(rows);
+    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true, dateNF: "dd-mmm-yyyy" });
+    ws["!cols"] = widths.map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  };
+  const ttl = a.title + " · A/C " + (a.number || "") + " · " + D(p.stmt.from) + " to " + D(p.stmt.to);
+  sheet("Summary (BRS)", "Bank Reconciliation Statement: " + a.title, ttl, ["Particulars", "Amount (PKR)", "Entries"],
+    brsRows().map(r => r[0] === "sec" ? [r[1]] : [r[1], R.r2(r[2]), r[3] == null ? "" : r[3]]), [60, 18, 10]);
+  sheet("Items to action", "Items to action", "Book JV = enter in the ledger · Reverse = remove from the ledger · Carry forward = timing item, checked again next period", ["Side", "Date", "Details", "Doc #", "In", "Out", "Type", "Action", "Account head"],
+    RES.open.map(it => [it.side === "bank" ? "Bank only" : "Ledger only", dt(it.date), itText(it), it.doc || "", it.dir === "in" ? it.amt : "", it.dir === "out" ? it.amt : "", it.cat, ACT[it.action], it.head]), [12, 13, 70, 14, 12, 12, 26, 22, 40]);
+  const jv = R.jvLines(RES, a.ledgerHead || ("Bank A/C " + (a.number || "")));
+  sheet("JV Booking", "JV Booking Sheet", "Debit on the bank head raises the ledger bank balance. Enter the system JV number in the last column.", ["JV #", "Date", "Account head", "Narration", "Debit", "Credit", "System JV #"],
+    jv.map(j => [j.jv, dt(j.date), j.head, j.narration, j.debit || "", j.credit || "", ""]).concat([["Total", "", "", "", R.r2(jv.reduce((s, j) => s + j.debit, 0)), R.r2(jv.reduce((s, j) => s + j.credit, 0))]]), [12, 13, 40, 70, 14, 14, 14]);
+  sheet("Date-wise", "Date-wise comparison", "Running difference = bank balance − ledger balance at the end of the day", ["Date", "Bank in", "Ledger receipts", "Receipts diff.", "Bank out", "Ledger payments", "Payments diff.", "Day's diff.", "Running diff.", "Bank balance"],
+    R.datewise(RES).map(g => [dt(g.date), g.bIn, g.lIn, g.inDiff, g.bOut, g.lOut, g.outDiff, g.net, g.cum, g.bal == null ? "" : g.bal]), [13, 13, 14, 13, 13, 14, 13, 12, 13, 14]);
+  const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible match" };
+  const mrows = [];
+  RES.matches.forEach(m => { const bs = m.bank.map(byId), ls = m.ledger.map(byId), n = Math.max(bs.length, ls.length);
+    for (let i = 0; i < n; i++) { const b = bs[i], l = ls[i]; mrows.push([i ? "" : T[m.type] + (m.type === "possible" ? (m.confirmed ? " (confirmed)" : " (not decided)") : ""), b ? dt(b.date) : "", b ? b.text : "", b ? b.amt : "", l ? dt(l.date) : "", l ? itText(l) : "", l ? l.doc : "", l ? l.amt : "", i ? "" : (m.note || "")]); } });
+  sheet("Matched", "Matched entries", "", ["Match", "Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Note"], mrows, [18, 13, 60, 13, 13, 60, 14, 13, 30]);
+  const stat = x => { if (!x.m) return x.side === "bank" ? "Bank only" : "Ledger only"; const m = RES.matches.find(y => y.id === x.m); return m.type === "possible" && !m.confirmed ? "Possible" : "Matched"; };
+  sheet("Bank Statement", "Bank statement: " + a.title, ttl, ["#", "Date", "Particulars", "Inst. no.", "Debit (out)", "Credit (in)", "Balance", "Status"],
+    [["", dt(RES.stmt.from), "Opening balance", "", "", "", RES.stmt.opening, ""]].concat(RES.B.filter(x => !x.bf && !x.synthetic).map(x => [x.n, dt(x.date), x.text, x.inst, x.debit || "", x.credit || "", x.balance, stat(x)])), [6, 13, 70, 12, 13, 13, 14, 12]);
+  sheet("Ledger", "Ledger: " + (p.ledgerFile || ""), "Debit = receipt (into the bank), Credit = payment", ["#", "Date", "Details", "Doc #", "Debit (receipt)", "Credit (payment)", "Balance", "Status"],
+    [["", dt(RES.ledger.from), "Opening balance", "", "", "", RES.ledger.opening, ""]].concat(RES.L.filter(x => !x.bf && !x.synthetic).map(x => [x.n, dt(x.date), itText(x), x.doc, x.debit || "", x.credit || "", isNaN(x.balance) ? "" : x.balance, stat(x)])), [6, 13, 70, 14, 14, 14, 14, 12]);
+  const name = (a.short || a.title).replace(/[^\w\- ]+/g, "") + " reconciliation " + p.stmt.from + " to " + p.stmt.to + ".xlsx";
+  XLSX.writeFile(wb, name);
+}
+function download(blob, name) { const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+
+const s = A.session(); if (s) $("who").textContent = s.name;
+route();
+</script>
+</body>
+</html>
