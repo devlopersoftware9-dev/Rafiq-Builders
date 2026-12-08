@@ -93,7 +93,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=3"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=3"></script>
+<script src="recon-core.js?v=4"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -358,7 +358,7 @@ async function fromFolder(a, p, box) {
     try { localStorage.setItem(PDFMETA, JSON.stringify(meta)); } catch (e) {}
     if (!a.number) throw new Error("Set this account's number first (Edit account), so its statements can be found.");
     const ch = chainFor(a, mine, prev, p);
-    if (ch.error) throw new Error(ch.error + (bad.length ? " Files that could not be read: " + bad.join("; ") : ""));
+    if (ch.error) throw new Error(ch.error + (mine.length ? " Statements found for this account: " + mine.map(m => m.file.split("/").pop() + " (" + D(m.from) + " to " + D(m.to) + ")").join(", ") + "." : " No statement in the folder has this account number (" + a.number + ").") + (bad.length ? " Files that could not be read: " + bad.join("; ") : ""));
     // ledger: the GL Excel (code filter) or a file named with the account number
     const gdir = (await sub(root, "GL")) || root;
     const xls = (await listFiles(gdir, /\.(xlsx?|csv)$/i)).filter(f => !/^~\$/.test(f.name.split("/").pop()));

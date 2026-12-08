@@ -456,6 +456,13 @@
     let cands = list.map((s, i) => Object.assign({ i }, s)).filter(s => {
       const k = s.from + "|" + s.to + "|" + s.opening + "|" + s.closing; if (seen.has(k)) return false; seen.add(k); return true; })
       .filter(s => !afterDate || s.to > afterDate)
+      .map(s => { // a statement that starts before the last closing date: use only the part after it
+        if (!afterDate || s.from > afterDate) return s;
+        const before = s.lines.filter(l => l.date <= afterDate), rest = s.lines.filter(l => l.date > afterDate);
+        if (!rest.length) return null;
+        const op = before.length ? before[before.length - 1].balance : s.opening;
+        return Object.assign({}, s, { from: afterDate, opening: op, lines: rest, breaks: (s.breaks || []).filter(b => b.date > afterDate), sliced: true });
+      }).filter(Boolean)
       .sort((a, b) => a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : 1);
     if (!cands.length) return { error: afterDate ? "No statement in the folder for this account after " + fmtDate(afterDate) + "." : "No statement in the folder for this account." };
     let bal = startBalance, chain = [];
