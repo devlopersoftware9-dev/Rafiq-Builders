@@ -87,7 +87,7 @@ header.app h1{color:#fff;font:600 22px/1.2 var(--display)}
 header.app .sub{font-size:13px;opacity:.9;margin-top:2px}
 header.app .top{display:flex;justify-content:space-between;align-items:center}
 header.app button{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12.5px;padding:5px 10px}
-main{max-width:1100px}
+main{max-width:1100px}main>*{min-width:0}main:has(table.rec){max-width:1800px}
 .views{position:fixed;left:0;right:0;bottom:0;z-index:9;display:flex;justify-content:space-around;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .views button{border:0;background:none;color:var(--muted);display:grid;justify-items:center;gap:1px;font-size:12px;font-weight:500;padding:4px 14px;border-radius:10px}
 .views button .ic{font-size:20px;line-height:1}
