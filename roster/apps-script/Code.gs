@@ -44,8 +44,8 @@ function setup() {
     if (sh.getLastRow() === 0) {
       sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold').setBackground('#d9ead3');
       sh.setFrozenRows(1);
-      sh.getRange('B:B').setNumberFormat('@');
     }
+    sh.getRange('A:B').setNumberFormat('@'); // IDs like "524e7123" must stay text, not become numbers
     let t = ss.getSheetByName(name + ' Template');
     if (!t) {
       t = ss.insertSheet(name + ' Template');
@@ -169,7 +169,11 @@ function addJobs_(tab, lines, from, to, user) {
     if (have[k]) return; have[k] = 1;
     rows.push(rowArr_({ ID: Utilities.getUuid().slice(0, 8), Date: d, Area: l.Area, Worker: l.Worker || '', Status: 'Pending', 'Created By': user.name, 'Created At': stamp }));
   }));
-  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HEAD.length).setValues(rows);
+  if (rows.length) {
+    const at = sh.getLastRow() + 1;
+    sh.getRange(at, 1, rows.length, 2).setNumberFormat('@'); // keep ID and Date as text
+    sh.getRange(at, 1, rows.length, HEAD.length).setValues(rows);
+  }
   return rows.length;
 }
 function generate_(tab, month, user) {
