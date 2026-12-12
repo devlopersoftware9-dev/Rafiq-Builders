@@ -54,7 +54,7 @@ td.num{text-align:center;font-variant-numeric:tabular-nums}
 .status.Checked{color:var(--checked);background:var(--checked-bg)}
 .status.Verified{color:var(--verified);background:var(--verified-bg)}
 .late{color:var(--bad);font-size:11.5px;font-weight:600}
-table.rec td{white-space:nowrap;vertical-align:middle}table.rec td.work{white-space:normal;min-width:230px}table.rec th{white-space:nowrap;position:static}table.rec th.grp{text-align:center;border-left:1px solid var(--line)}
+table.rec td{white-space:nowrap;vertical-align:middle}table.rec td.work{white-space:normal;min-width:230px}table.rec th{white-space:nowrap;position:static}table.rec thead th{background:var(--accent);color:var(--accent-ink);border-bottom:1px solid color-mix(in srgb,var(--accent-ink) 25%,transparent)}table.rec thead tr:nth-child(2) th{background:color-mix(in srgb,var(--accent) 80%,#000)}table.rec th.grp{text-align:center;border-left:1px solid color-mix(in srgb,var(--accent-ink) 35%,transparent)}table.rec thead tr:nth-child(2) th:nth-child(5){border-left:1px solid color-mix(in srgb,var(--accent-ink) 35%,transparent)}
 table.rec tbody tr:nth-child(even){background:color-mix(in srgb,var(--line) 25%,transparent)}
 .stamp{font-size:12px}
 .stamp .by{font-weight:600}
@@ -317,7 +317,7 @@ async function vRecord(){
     <select id="fa" aria-label="Area"><option value="">All areas</option>${areas.map(a=>`<option>${esc(a)}</option>`).join("")}</select>
     <button type="button" id="csv">Download for Excel</button><button type="button" id="pr">Print</button></div></div></div>
     <div class="tablewrap"><table class="rec"><thead><tr><th rowspan="2">#</th><th rowspan="2">Date</th><th rowspan="2">Day</th><th rowspan="2">Area</th><th rowspan="2">Worker</th><th colspan="4" class="grp">Done by supervisor</th><th colspan="4" class="grp">Verified by HOD</th></tr>
-      <tr><th>Name</th><th>Date &amp; time</th><th>Late</th><th>Remarks</th><th>Name</th><th>Date &amp; time</th><th>Late</th><th>Remarks</th></tr></thead><tbody id="rb"></tbody></table></div>`;
+      <tr><th style="border-left:1px solid color-mix(in srgb,var(--accent-ink) 35%,transparent)">Name</th><th>Date &amp; time</th><th>Late</th><th>Remarks</th><th>Name</th><th>Date &amp; time</th><th>Late</th><th>Remarks</th></tr></thead><tbody id="rb"></tbody></table></div>`;
   const draw=()=>{const f=$("fa").value,L=ROWS.filter(o=>!f||o.Area===f);
     $("rb").innerHTML=L.map((o,i)=>`<tr><td class="num">${i+1}</td><td>${fmtDate(o.Date)}</td><td>${dayName(o.Date)}</td><td class="work">${esc(o.Area)}</td><td>${esc(o.Worker)}</td>${stampCols(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}${stampCols(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Date)}</tr>`).join("")||'<tr><td colspan="13" class="empty">No verified work for this month yet.</td></tr>';
     $("printHead").textContent=`${tabLabel()} · main record · ${monthName(MONTH)}`;return L;};
