@@ -54,6 +54,8 @@ td.num{text-align:center;font-variant-numeric:tabular-nums}
 .status.Checked{color:var(--checked);background:var(--checked-bg)}
 .status.Verified{color:var(--verified);background:var(--verified-bg)}
 .late{color:var(--bad);font-size:11.5px;font-weight:600}
+table.rec td{white-space:nowrap;vertical-align:middle}table.rec td.work{white-space:normal;min-width:230px}table.rec th{white-space:nowrap;position:static}table.rec th.grp{text-align:center;border-left:1px solid var(--line)}
+table.rec tbody tr:nth-child(even){background:color-mix(in srgb,var(--line) 25%,transparent)}
 .stamp{font-size:12px}
 .stamp .by{font-weight:600}
 .acts{display:flex;flex-wrap:wrap;gap:5px}
@@ -239,6 +241,8 @@ document.querySelectorAll('[role=tab]').forEach(b=>b.addEventListener("click",()
 const tabLabel=()=>TAB==="Gardening"?"Mali (Gardening)":"Cleaning";
 let MONTH=thisMonth();
 
+function stampCols(by,at,rem,date){const late=by?Math.round((new Date(String(at).slice(0,10)+"T00:00:00")-new Date(date+"T00:00:00"))/864e5):0;
+  return `<td>${esc(by||"")}</td><td>${esc(fmtStamp(at))}</td><td class="num">${late>0?`<span class="late">${late} day${late>1?"s":""}</span>`:""}</td><td>${esc(rem||"")}</td>`;}
 function stampCell(by,at,rem,date){if(!by)return '<span class="dim">Not yet</span>';
   const late=Math.round((new Date(String(at).slice(0,10)+"T00:00:00")-new Date(date+"T00:00:00"))/864e5);
   return `<div class="stamp"><span class="by">${esc(by)}</span><br><span class="dim">${esc(fmtStamp(at))}</span>${late>0?` <span class="late">${late} day${late>1?"s":""} late</span>`:""}${rem?`<br>“${esc(rem)}”`:""}</div>`;}
@@ -312,9 +316,10 @@ async function vRecord(){
     <div class="tools"><label style="display:flex;align-items:center;gap:6px">Month<input type="month" id="m" value="${MONTH}"></label>
     <select id="fa" aria-label="Area"><option value="">All areas</option>${areas.map(a=>`<option>${esc(a)}</option>`).join("")}</select>
     <button type="button" id="csv">Download for Excel</button><button type="button" id="pr">Print</button></div></div></div>
-    <div class="tablewrap"><table><thead><tr><th>Date</th><th>Area</th><th>Worker</th><th>Done by supervisor</th><th>Verified by HOD</th></tr></thead><tbody id="rb"></tbody></table></div>`;
+    <div class="tablewrap"><table class="rec"><thead><tr><th rowspan="2">#</th><th rowspan="2">Date</th><th rowspan="2">Day</th><th rowspan="2">Area</th><th rowspan="2">Worker</th><th colspan="4" class="grp">Done by supervisor</th><th colspan="4" class="grp">Verified by HOD</th></tr>
+      <tr><th>Name</th><th>Date &amp; time</th><th>Late</th><th>Remarks</th><th>Name</th><th>Date &amp; time</th><th>Late</th><th>Remarks</th></tr></thead><tbody id="rb"></tbody></table></div>`;
   const draw=()=>{const f=$("fa").value,L=ROWS.filter(o=>!f||o.Area===f);
-    $("rb").innerHTML=L.map(o=>`<tr><td>${fmtDate(o.Date)}<br><span class="dim">${dayName(o.Date)}</span></td><td class="work">${esc(o.Area)}</td><td>${esc(o.Worker)}</td><td>${stampCell(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}</td><td>${stampCell(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Date)}</td></tr>`).join("")||'<tr><td colspan="5" class="empty">No verified work for this month yet.</td></tr>';
+    $("rb").innerHTML=L.map((o,i)=>`<tr><td class="num">${i+1}</td><td>${fmtDate(o.Date)}</td><td>${dayName(o.Date)}</td><td class="work">${esc(o.Area)}</td><td>${esc(o.Worker)}</td>${stampCols(o["Done By"],o["Done At"],o["Done Remarks"],o.Date)}${stampCols(o["Verified By"],o["Verified At"],o["Verified Remarks"],o.Date)}</tr>`).join("")||'<tr><td colspan="13" class="empty">No verified work for this month yet.</td></tr>';
     $("printHead").textContent=`${tabLabel()} · main record · ${monthName(MONTH)}`;return L;};
   draw();$("fa").onchange=draw;$("m").onchange=()=>{MONTH=$("m").value||thisMonth();vRecord();};$("pr").onclick=()=>window.print();
   $("csv").onclick=()=>{const L=draw(),H=["Date","Day","Area","Worker","Done By","Done At","Done Remarks","Verified By","Verified At","Verified Remarks"];
