@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendor Reconciliation · Rafiq Builders</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--accent:var(--brand,#534AB7);--accent-ink:#fff;
+  --good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;--info:#1d4ed8;--info-bg:#e8efff;
+  --display:"Fraunces",Georgia,serif;--body:"IBM Plex Sans","Segoe UI",Arial,sans-serif;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;
+  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;
+  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
+header.app{background:var(--accent);color:#fff;padding:14px 18px 16px}
+header.app .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+header.app a{color:#fff;text-decoration:none;opacity:.92;font-size:13px}
+header.app h1{font:600 22px/1.2 var(--display);margin:6px 0 0}
+header.app .sub{font-size:13px;opacity:.9}
+header.app button{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;font-size:12.5px;padding:5px 10px}
+.crumbs{font-size:13px;margin-top:4px;opacity:.95}
+.crumbs a{text-decoration:underline;text-underline-offset:2px}
+main{padding:16px 18px 40px;max-width:1300px;margin:0 auto;display:grid;gap:14px}
+button,input,select{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button.danger{color:var(--bad)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select{background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:6px 9px;width:100%}
+label{display:grid;gap:3px;font-size:12.5px;font-weight:500;color:var(--muted)}
+h2{font:600 18px/1.2 var(--display);margin:0}
+h3{font-size:15px;margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:8px;align-content:start}
+a.card{color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+a.card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.card .big{font:600 19px/1.2 var(--body)}
+.muted{color:var(--muted)}.small{font-size:12.5px}
+.tag{display:inline-block;font-size:11.5px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted);font-weight:500}
+.tag.good{background:var(--good-bg);color:var(--good);border-color:transparent}
+.tag.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
+.tag.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.tag.info{background:var(--info-bg);color:var(--info);border-color:transparent}
+.soon{border-style:dashed;opacity:.85}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tw{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
+table{border-collapse:collapse;width:100%}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--card);position:sticky;top:0;z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.d{white-space:nowrap}
+tr.tot td{font-weight:600;border-top:2px solid var(--line)}
+tr.sec td{background:var(--paper);font-weight:600}
+tr.red td{background:var(--bad-bg)}
+tr.key td{font-weight:700}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.chip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chip .v{font:600 18px/1.2 var(--body);font-variant-numeric:tabular-nums}
+.chip .l{font-size:12px;color:var(--muted)}
+.chip.good .v{color:var(--good)}.chip.bad .v{color:var(--bad)}.chip.warn .v{color:var(--warn)}
+button.chip{display:flex;flex-direction:column;justify-content:flex-start;width:100%;text-align:left;transition:border-color .15s}
+button.chip:hover{border-color:var(--accent)}
+.chip .go{font-size:11.5px;color:var(--accent);font-weight:500;margin-top:auto;padding-top:3px}
+#mapDlg{width:min(1150px,97vw)}
+.map th{min-width:130px;text-transform:none;letter-spacing:0}
+.map th select{min-width:0;font-size:12px}
+.map tr.hd td{font-weight:700;background:var(--paper)}
+.map tr.off td{color:var(--muted);opacity:.6}
+.map td{max-width:260px}
+tr.pick{cursor:pointer}
+tr.pick.on td{background:var(--info-bg)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:900px){.two{grid-template-columns:1fr}}
+.lnk{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline;font-size:12.5px}
+textarea{font:12.5px/1.4 ui-monospace,Consolas,monospace;width:100%;min-height:130px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:8px}
+.dif{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.dif summary,.dif .line{display:flex;gap:10px;align-items:baseline;padding:10px 12px;font-weight:500}
+.dif summary{cursor:pointer;list-style:none}
+.dif summary::-webkit-details-marker{display:none}
+.dif summary::before{content:"▸";color:var(--muted)}
+.dif[open] summary::before{content:"▾"}
+.dif summary:hover{background:var(--paper)}
+.dif summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dif .t{flex:1}
+.dif .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.dif .a.neg{color:var(--bad)}
+.dif.sum{background:var(--paper)}
+.dif .tw{border:0;border-top:1px solid var(--line);border-radius:0;max-height:45vh}
+.checks{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.checks li{display:flex;gap:8px;align-items:flex-start;font-size:13.5px}
+.checks .i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700}
+.checks .ok .i{background:var(--good-bg);color:var(--good)}.checks .no .i{background:var(--bad-bg);color:var(--bad)}.checks .wa .i{background:var(--warn-bg);color:var(--warn)}
+.up{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;display:grid;gap:8px;background:var(--card)}
+.drop.done{border-style:solid;border-color:var(--good)}
+.drop input[type=file]{background:none;border:0;padding:0}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
+.tabs button{border:0;background:none;padding:7px 12px;border-radius:7px;font-weight:500;color:var(--muted)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.tabs .cnt{font-size:11px;opacity:.85;margin-left:3px}
+.msg{padding:10px 12px;border-radius:9px;font-size:13.5px}
+.msg.bad{background:var(--bad-bg);color:var(--bad)}.msg.good{background:var(--good-bg);color:var(--good)}.msg.info{background:var(--info-bg);color:var(--info)}.msg.warn{background:var(--warn-bg);color:var(--warn)}
+td select{min-width:170px}
+td input{min-width:200px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+dialog{border:0;border-radius:12px;padding:0;width:min(560px,96vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,30,.5)}
+.dlg{display:grid;gap:12px;padding:18px}
+.wrap{max-width:520px;white-space:normal}
+[hidden]{display:none!important}
+@media (max-width:640px){main{padding:12px}th,td{font-size:12.5px;padding:6px}}
+@media (prefers-reduced-motion: reduce){a.card{transition:none}a.card:hover{transform:none}}
+</style>
+<script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
+<script>RBAuth.guard("vendor");</script>
+<script src="../bank-reconciliation/recon-core.js?v=6"></script><script src="vendor-core.js?v=1"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+<link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
+</head>
+<body>
+<header class="app">
+  <div class="top"><a href="../">← Dashboard</a>
+    <span><span id="who" style="font-size:12px;opacity:.85;margin-right:8px"></span><button type="button" data-rb-theme>🎨 Colours</button></span></div>
+  <h1 id="hTitle">Vendor Reconciliation</h1>
+  <div class="crumbs" id="crumbs"></div>
+</header>
+<main id="view" aria-live="polite"></main>
+
+<dialog id="venDlg" aria-labelledby="venTitle"><form class="dlg" id="venForm" method="dialog">
+  <h2 id="venTitle">Add a vendor</h2>
+  <div class="form"><label>Vendor name<input id="vName" required placeholder="e.g. Ittefaq Steel"></label>
+    <label>Phone or contact (optional)<input id="vContact"></label>
+    <label>Account code in our ledger (optional)<input id="vCode"></label></div>
+  <div class="msg bad" id="vMsg" hidden></div>
+  <div class="btns" style="justify-content:space-between"><button type="button" class="danger" id="vDel" hidden>Delete vendor</button>
+    <span class="btns"><button type="button" id="vCancel">Cancel</button><button type="submit" class="primary">Save</button></span></div>
+</form></dialog>
+<dialog id="mapDlg" aria-labelledby="mapTitle"><div class="dlg" id="mapBody"></div></dialog>
+<dialog id="aiDlg" aria-labelledby="aiTitle"><div class="dlg" id="aiBody"></div></dialog>
+<script src="vendor-app.js?v=1"></script>
+</body>
+</html>
