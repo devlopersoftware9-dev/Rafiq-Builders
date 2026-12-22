@@ -107,6 +107,8 @@ Banks, then accounts, then saved reconciliations. For each period upload the ban
 and the ledger exported from the school system (Excel/CSV). The tool matches the entries, lists
 every difference, builds the BRS and a JV booking sheet, and downloads it all as Excel.
 
+- **Marked statement** opens the bank's own PDF with every unmatched line coloured and a comment beside it, and
+  downloads it. The PDF is kept in the browser (IndexedDB); `lib/` holds pdf-lib (MIT) for writing it.
 - Click the Difference box to see what it is made of: groups that add up to it, each with its entries.
 - Statement formats: UBL (more banks are added in `recon-core.js`).
 - Matching: same amount and date; same amount a few days apart; one bank entry for several fees
