@@ -397,6 +397,27 @@
     });
   }
 
+  /* ------------------------------------------------------------------ what the difference is made of */
+  // Groups of open items with their effect on (bank - ledger), biggest first. Over all open items the
+  // group totals add up to the difference (less anything unexplained). filter: optional, picks the items.
+  function breakdown(res, filter) {
+    const WHY = { "bank|in": "Received in the bank, not in the ledger", "bank|out": "Paid from the bank, not in the ledger",
+      "ledger|in": "Receipt in the ledger, not in the bank", "ledger|out": "Payment in the ledger, not in the bank" };
+    const GENERIC = /^(Receipt|Payment) not in /;
+    const possible = new Set(res.matches.filter(m => m.type === "possible").map(m => m.id));
+    const map = new Map();
+    res.open.filter(filter || (() => true)).forEach(it => {
+      const label = it.synthetic === "opening" ? "Opening balance difference"
+        : it.synthetic === "diff" ? "Same payment, different amount (confirmed)"
+        : possible.has(it.m) ? "Possible matches with a different amount (not decided yet)"
+        : WHY[it.side + "|" + it.dir] + (GENERIC.test(it.cat) ? "" : ": " + it.cat);
+      if (!map.has(label)) map.set(label, { label, items: [], total: 0 });
+      const g = map.get(label); g.items.push(it); g.total += gap(it);
+    });
+    return [...map.values()].map(g => Object.assign(g, { total: r2(g.total), items: g.items.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0) }))
+      .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+  }
+
   // Items that stay open when a period is closed: they are checked again in the next period.
   function carryForward(res) {
     return res.open.map(it => ({ side: it.side, date: it.date, dir: it.dir, amt: it.amt, text: it.text, doc: it.doc || "", narration: it.narration || "", head: it.head,
@@ -539,6 +560,6 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);
