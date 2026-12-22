@@ -21,7 +21,7 @@ const recsOf = id => DB.recs.filter(r => r.vendorId === id).sort((a, b) => a.cre
 addEventListener("hashchange", route);
 function go(h) { location.hash = h; }
 function route() { const h = location.hash.replace(/^#\/?/, "").split("/"); window.scrollTo(0, 0); if (h[0] === "vendor" && vendor(h[1])) return viewVendor(h[1]); if (h[0] === "rec" && rec(h[1])) { TAB = "diff"; return viewRec(h[1]); } viewHome(); }
-function head(title, crumbs) { $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : esc(c[0])).join(" › "); document.title = title + " · Rafiq Builders"; }
+function head(title, crumbs) { $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : `<span aria-current="page">${esc(c[0])}</span>`).join(""); document.title = title + " · Rafiq Builders"; }
 function alertBox(t, kind) { const m = document.createElement("div"); m.className = "msg " + (kind || "info"); m.textContent = t; $("view").prepend(m); m.scrollIntoView({ block: "nearest" }); }
 function download(blob, name) { const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 
