@@ -106,6 +106,7 @@ Banks, then accounts, then saved reconciliations. For each period upload the ban
 and the ledger exported from the school system (Excel/CSV). The tool matches the entries, lists
 every difference, builds the BRS and a JV booking sheet, and downloads it all as Excel.
 
+- Click the Difference box to see what it is made of: groups that add up to it, each with its entries.
 - Statement formats: UBL (more banks are added in `recon-core.js`).
 - Matching: same amount and date; same amount a few days apart; one bank entry for several fees
   of one family (by parent name); one fee paid in two bank entries; JV totals booked later; and

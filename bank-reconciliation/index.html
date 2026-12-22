@@ -66,6 +66,23 @@ tr.key td{font-weight:700}
 .chip .v{font:600 18px/1.2 var(--body);font-variant-numeric:tabular-nums}
 .chip .l{font-size:12px;color:var(--muted)}
 .chip.good .v{color:var(--good)}.chip.bad .v{color:var(--bad)}.chip.warn .v{color:var(--warn)}
+button.chip{display:flex;flex-direction:column;justify-content:flex-start;width:100%;text-align:left;transition:border-color .15s}
+button.chip:hover{border-color:var(--accent)}
+.chip .go{font-size:11.5px;color:var(--accent);font-weight:500;margin-top:auto;padding-top:3px}
+#diffDlg{width:min(980px,96vw)}
+.dif{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.dif summary,.dif .line{display:flex;gap:10px;align-items:baseline;padding:10px 12px;font-weight:500}
+.dif summary{cursor:pointer;list-style:none}
+.dif summary::-webkit-details-marker{display:none}
+.dif summary::before{content:"▸";color:var(--muted)}
+.dif[open] summary::before{content:"▾"}
+.dif summary:hover{background:var(--paper)}
+.dif summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dif .t{flex:1}
+.dif .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.dif .a.neg{color:var(--bad)}
+.dif.sum{background:var(--paper)}
+.dif .tw{border:0;border-top:1px solid var(--line);border-radius:0;max-height:45vh}
 .checks{display:grid;gap:6px;margin:0;padding:0;list-style:none}
 .checks li{display:flex;gap:8px;align-items:flex-start;font-size:13.5px}
 .checks .i{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700}
@@ -93,7 +110,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=3"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=5"></script>
+<script src="recon-core.js?v=6"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -123,6 +140,8 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
       <span class="btns"><button type="button" id="aCancel">Cancel</button><button type="submit" class="primary">Save</button></span></div>
   </form>
 </dialog>
+
+<dialog id="diffDlg" aria-labelledby="diffTitle"><div class="dlg" id="diffBody"></div></dialog>
 
 <script>
 "use strict";
@@ -452,7 +471,7 @@ function viewPeriod(pid, tab) {
     ${checksHtml(p, a, prev)}
     ${RES ? chipsHtml(p) + tabsHtml() + `<div id="tabBody"></div>` : ""}`;
   if (!closed) wireUploads(p, a);
-  if (RES) { wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); }
+  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); }
   if ($("close")) $("close").onclick = () => {
     const n = RES.open.length;
     if (!confirm(`Close this period?\n\n${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
@@ -518,13 +537,47 @@ function checksHtml(p, a, prev) {
 function chipsHtml(p) {
   const diff = R.r2(p.stmt.closing - p.ledger.closing);
   const toBook = RES.open.filter(x => x.action !== "carry").length, carry = RES.carry.length;
+  const chip = (key, cls, label, value, go) => `<button type="button" class="chip ${cls}" data-chip="${key}"><div class="l">${label}</div><div class="v">${value}</div><div class="go">${go} ›</div></button>`;
   return `<div class="chips">
-    <div class="chip"><div class="l">Bank closing (${esc(D(p.stmt.to))})</div><div class="v">${fmt(p.stmt.closing)}</div></div>
-    <div class="chip"><div class="l">Ledger closing</div><div class="v">${fmt(p.ledger.closing)}</div></div>
-    <div class="chip ${Math.abs(diff) < 0.01 ? "good" : "bad"}"><div class="l">Difference (bank − ledger)</div><div class="v">${fmtS(diff)}</div></div>
-    <div class="chip ${toBook ? "warn" : "good"}"><div class="l">Items to book by JV</div><div class="v">${toBook}</div></div>
-    <div class="chip"><div class="l">Timing items carried forward</div><div class="v">${carry}</div></div>
-    <div class="chip"><div class="l">Ledger after JVs</div><div class="v">${fmt(RES.ledgerAfter)}</div></div></div>`;
+    ${chip("bank", "", `Bank closing (${esc(D(p.stmt.to))})`, fmt(p.stmt.closing), "See statement")}
+    ${chip("ledger", "", "Ledger closing", fmt(p.ledger.closing), "See ledger")}
+    ${chip("diff", Math.abs(diff) < 0.01 ? "good" : "bad", "Difference (bank − ledger)", fmtS(diff), "See what it is")}
+    ${chip("book", toBook ? "warn" : "good", "Items to book by JV", toBook, "See items")}
+    ${chip("carry", "", "Timing items carried forward", carry, "See items")}
+    ${chip("summary", "", "Ledger after JVs", fmtS(RES.ledgerAfter), "See summary")}</div>`;
+}
+function openTab(k) { const b = document.querySelector(`[data-tab="${k}"]`); b.click(); b.scrollIntoView({ block: "start" }); }
+function wireChips(p) {
+  const act = { bank: () => openTab("bank"), ledger: () => openTab("ledger"), summary: () => openTab("summary"),
+    diff: () => showBreakdown(p, "diff"), book: () => showBreakdown(p, "book"), carry: () => showBreakdown(p, "carry") };
+  document.querySelectorAll("[data-chip]").forEach(b => b.onclick = act[b.dataset.chip]);
+}
+// What the difference is made of: groups that add up to it, each opens to its entries.
+function showBreakdown(p, kind) {
+  const V = {
+    diff: { title: "What the difference is", total: "Difference (bank − ledger)", f: null },
+    book: { title: "Items to book by JV", total: "Effect of all JVs on the ledger balance", f: x => x.action !== "carry" },
+    carry: { title: "Timing items carried forward", total: "Total of timing items", f: x => x.action === "carry" }
+  }[kind];
+  const groups = R.breakdown(RES, V.f), un = kind === "diff" && Math.abs(RES.unexplained) > 0.009 ? RES.unexplained : 0;
+  const total = R.r2(groups.reduce((s, g) => s + g.total, 0) + un);
+  const amt = n => `<span class="a ${n < 0 ? "neg" : ""}">${n > 0 ? "+" : ""}${fmtS(n)}</span>`;
+  const rows = g => g.items.map(it => `<tr><td class="d">${esc(D(it.date))}</td><td>${it.side === "bank" ? "Bank" : "Ledger"}</td>
+    <td class="wrap">${esc(itText(it))}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
+    <td class="small">${ACT[it.action]}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
+  $("diffBody").innerHTML = `<div class="bar"><h2 id="diffTitle">${V.title}</h2><button type="button" id="diffX">Close</button></div>
+    ${kind === "diff" ? `<div class="small muted">Bank ${fmtS(p.stmt.closing)} − ledger ${fmtS(p.ledger.closing)} = <b>${fmtS(R.r2(p.stmt.closing - p.ledger.closing))}</b></div>` : ""}
+    ${groups.length ? `<div class="small muted">Click a line to see its entries. + makes the bank higher than the ledger, ( ) makes it lower.</div>` : `<div class="msg good">${kind === "diff" && !un ? "There is no difference. Every entry matches." : "No items."}</div>`}
+    ${groups.map(g => `<details class="dif"><summary><span class="t">${esc(g.label)} <span class="tag">${g.items.length}</span></span>${amt(g.total)}</summary>
+      <div class="tw"><table><thead><tr><th>Date</th><th>Side</th><th>Details</th><th>Action</th><th class="n">Effect</th></tr></thead><tbody>${rows(g)}</tbody></table></div></details>`).join("")}
+    ${un ? `<div class="dif"><div class="line"><span class="t">Not explained by any entry. Check that both files cover the same dates.</span>${amt(un)}</div></div>` : ""}
+    ${groups.length || un ? `<div class="dif sum"><div class="line"><span class="t">${V.total}</span>${amt(total)}</div></div>` : ""}
+    ${groups.length ? `<div class="btns"><button type="button" class="primary" id="diffGo">Open Items to action</button></div>` : ""}`;
+  const dlg = $("diffDlg");
+  $("diffX").onclick = () => dlg.close();
+  if ($("diffGo")) $("diffGo").onclick = () => { dlg.close(); openTab("todo"); };
+  dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
+  dlg.showModal(); dlg.scrollTop = 0;
 }
 const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
 function tabsHtml() {
