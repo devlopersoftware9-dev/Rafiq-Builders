@@ -11,7 +11,8 @@
     { id: "cheque", name: "Cheque Printer" },
     { id: "vehicles", name: "All Vehicles" },
     { id: "roster", name: "Mali & House Cleaning Roster" },
-    { id: "recon", name: "Bank Reconciliation" }
+    { id: "recon", name: "Bank Reconciliation" },
+    { id: "vendor", name: "Vendor Reconciliation" }
   ];
   const ROLES = { admin: "Admin", supervisor: "Supervisor", hod: "HOD", user: "User" };
   const KEY = "rb-session", APIKEY = "rb-api";

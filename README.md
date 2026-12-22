@@ -15,6 +15,7 @@ Tools dashboard: https://devlopersoftware9-dev.github.io/Rafiq-Builders/
 | Cheque Printer | `cheque-printer/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/cheque-printer/ |
 | Mali & House Cleaning Roster | `roster/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/roster/ |
 | Bank Reconciliation | `bank-reconciliation/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/bank-reconciliation/ |
+| Vendor Reconciliation | `vendor-reconciliation/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vendor-reconciliation/ |
 | All Vehicles (placeholder) | `vehicles/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vehicles/ |
 
 ### Adding a new tool
@@ -119,3 +120,17 @@ every difference, builds the BRS and a JV booking sheet, and downloads it all as
   statements by opening/closing balance and takes its ledger lines (GL account code, or a file
   named with the account's last 4 digits) for the same dates. Nothing is created automatically.
 - `recon-core.js` has no page code, so it can be tested in Node.
+
+## Vendor Reconciliation
+
+Any number of vendors, each with its own saved reconciliations: the vendor's statement against our
+ledger. It has its own access tick (`vendor`), so a user can have it without Bank Reconciliation.
+
+- Both files can be PDF, Excel or CSV in any layout. The columns are guessed, shown for checking, and
+  remembered per vendor. A GL export with all accounts also works: pick the vendor's account.
+- Everything runs in the browser, without AI. For a scanned PDF there is an optional manual step: copy the
+  instructions into Claude, attach the file there, and paste the table back.
+- Matching: invoice number and amount, amount and date, several lines for one, same invoice number
+  with another amount. Lines can also be matched or unmatched by hand.
+- Data is saved in the browser (localStorage `rb-vendor-v1`), separate from the bank data.
+- `vendor-core.js` has no page code, so it can be tested in Node.
