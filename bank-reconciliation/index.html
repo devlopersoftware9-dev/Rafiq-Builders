@@ -74,6 +74,10 @@ button.chip{display:flex;flex-direction:column;justify-content:flex-start;width:
 button.chip:hover{border-color:var(--accent)}
 .chip .go{font-size:11.5px;color:var(--accent);font-weight:500;margin-top:auto;padding-top:3px}
 #diffDlg{width:min(980px,96vw)}
+#pdfDlg{width:min(1200px,97vw)}
+#pdfPages{height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#8a93a0;padding:10px;display:grid;gap:10px;align-content:start}
+#pdfPages canvas{width:100%;display:block;background:#fff}
+.key{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
 .dif{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .dif summary,.dif .line{display:flex;gap:10px;align-items:baseline;padding:10px 12px;font-weight:500}
 .dif summary{cursor:pointer;list-style:none}
@@ -114,7 +118,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=6"></script>
+<script src="recon-core.js?v=7"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -145,6 +149,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
   </form>
 </dialog>
 
+<dialog id="pdfDlg" aria-labelledby="pdfTitle"><div class="dlg" id="pdfBody"></div></dialog>
 <dialog id="diffDlg" aria-labelledby="diffTitle"><div class="dlg" id="diffBody"></div></dialog>
 
 <script>
@@ -252,7 +257,7 @@ function acctDialog(a, bid) {
   $("aDel").onclick = () => {
     if (!a) return; const n = periodsOf(a.id).length;
     if (!confirm(`Delete ${a.short || a.title}${n ? ` and its ${n} saved reconciliation${n > 1 ? "s" : ""}` : ""}? This cannot be undone.`)) return;
-    DB.periods = DB.periods.filter(p => p.accountId !== a.id); DB.accounts = DB.accounts.filter(x => x !== a); save(); $("acctDlg").close(); go("#/bank/" + a.bank);
+    periodsOf(a.id).forEach(p => keepPdfs(p.id, null)); DB.periods = DB.periods.filter(p => p.accountId !== a.id); DB.accounts = DB.accounts.filter(x => x !== a); save(); $("acctDlg").close(); go("#/bank/" + a.bank);
   };
   $("aCancel").onclick = () => $("acctDlg").close();
   $("acctDlg").showModal();
@@ -431,6 +436,7 @@ async function fromFolder(a, p, box) {
     if (!cut.lines.length) throw new Error(`No entries for this account in ${esc(pick.name)} between ${D(after)} and ${D(st.to)}.`);
     if (!p) { p = { id: uid("p"), accountId: a.id, status: "draft", created: new Date().toISOString(), decisions: {}, bf: prev ? prev.carryOut : [], prevId: prev ? prev.id : null, ledgerUploads: 0 }; DB.periods.push(p); }
     p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true; p.glNote = glNote;
+    await keepPdfs(p.id, pdfs.filter(f => ch.files.includes(f.name)).map(f => f.file));
     save(); go("#/period/" + p.id); if (location.hash === "#/period/" + p.id) viewPeriod(p.id);
     const notes = [];
     if (cut.later) notes.push(`${cut.later} ledger entr${cut.later === 1 ? "y is" : "ies are"} after ${D(st.to)} (the statement end) and will be in the next period.`);
@@ -448,6 +454,82 @@ function chainFor(a, mine, prev, p) {
 }
 function dayAfter(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }
 function dayBefore(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
+
+/* ---------------- the bank's PDF with unmatched lines marked ---------------- */
+// The statement PDFs are kept in this browser (IndexedDB) next to the period.
+async function keepPdfs(pid, files) {
+  try { await IDB.set("pdf|" + pid, files ? files.map(f => new Blob([f], { type: "application/pdf" })) : null); } catch (e) {} // without it the PDF is asked for again
+}
+function loadPdfLib() {
+  return window.PDFLib ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement("script"); s.src = "lib/pdf-lib-1.17.1.min.js"; s.onload = ok; s.onerror = () => no(new Error("The PDF writer could not be loaded. Check the internet connection.")); document.head.appendChild(s); });
+}
+async function drawPages(bytes, box) { // drawn here, so it also shows where the browser has no PDF viewer
+  const doc = await pdfjsLib.getDocument({ data: bytes.slice() }).promise;
+  for (let i = 1; i <= doc.numPages && box.isConnected; i++) {
+    const pg = await doc.getPage(i), v0 = pg.getViewport({ scale: 1 }), v = pg.getViewport({ scale: Math.min(2.2, Math.max(1.5, box.clientWidth / v0.width * (window.devicePixelRatio || 1))) }), c = document.createElement("canvas");
+    c.width = v.width; c.height = v.height; c.setAttribute("aria-label", "Page " + i); box.append(c); await pg.render({ canvasContext: c.getContext("2d"), viewport: v }).promise;
+  }
+}
+async function markedStatement(p, a) {
+  const dlg = $("pdfDlg"), body = $("pdfBody"), todo = R.lineComments(RES);
+  const top = `<div class="bar"><h2 id="pdfTitle">Statement with unmatched entries marked</h2><div class="btns" id="pdfBtns"><button type="button" id="pdfX">Close</button></div></div>`;
+  const show = html => { body.innerHTML = top + html; $("pdfX").onclick = () => dlg.close(); if (!dlg.open) dlg.showModal(); };
+  dlg.onclose = () => { body.innerHTML = ""; };
+  const ask = t => { show(`<div class="msg ${t ? "bad" : "info"}">${esc(t || "This period was made before statements were kept here. Choose the same bank statement PDF once; it is then remembered on this computer.")}</div>
+      <div class="small muted">Statement: ${esc(p.stmtFile || "")}</div><label>Bank statement PDF<input type="file" id="pdfF" accept=".pdf,application/pdf" multiple></label>`);
+    $("pdfF").onchange = async e => { const fs = [...e.target.files]; if (fs.length) run(fs, true); }; };
+  const run = async (files, fresh) => {
+    show(`<div class="msg info">Marking the statement…</div>`);
+    try {
+      await loadPdfLib();
+      const r = await markPdf(files, a.bank, todo, p);
+      if (!r.lines) return ask("The entries of this period are not in this PDF. Choose the statement this period was made from.");
+      if (fresh) await keepPdfs(p.id, files);
+      if (!dlg.open) return;
+      const blob = new Blob([r.bytes], { type: "application/pdf" });
+      const n = k => todo.filter(t => t.kind === k).length;
+      show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the ledger: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched. Entries that are only in the ledger are not in the bank's PDF; see Items to action.</span></div>
+        ${r.missing ? `<div class="msg warn">${r.missing} unmatched entr${r.missing === 1 ? "y was" : "ies were"} not found in the chosen PDF. Choose all the PDFs of this period together. <button type="button" id="pdfAgain">Choose PDFs</button></div>` : ""}
+        ${todo.length ? "" : `<div class="msg good">Every statement entry is matched. Nothing to mark.</div>`}
+        <div id="pdfPages" tabindex="0" role="region" aria-label="Marked bank statement"></div>`);
+      drawPages(r.bytes, $("pdfPages")).catch(() => {});
+      const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; $("pdfBtns").prepend(b);
+      b.onclick = () => download(blob, (a.short || a.title).replace(/[^\w\- ]+/g, "") + " marked statement " + p.stmt.from + " to " + p.stmt.to + ".pdf");
+      if ($("pdfAgain")) $("pdfAgain").onclick = () => ask("");
+    } catch (e) { ask(e.message); }
+  };
+  const kept = await IDB.get("pdf|" + p.id).catch(() => null);
+  if (kept && kept.length) run(kept, false); else ask("");
+}
+// Colours each unmatched line and writes its comment in a new margin on the right.
+async function markPdf(files, bank, todo, p) {
+  const { PDFDocument, StandardFonts, rgb, BlendMode } = PDFLib, KEY = l => [l.date, l.debit, l.credit, l.balance].join("|");
+  const out = await PDFDocument.create(), font = await out.embedFont(StandardFonts.Helvetica), bold = await out.embedFont(StandardFonts.HelveticaBold);
+  const want = new Map(todo.map(t => [KEY(t.line), t])), mine = new Set(p.stmt.lines.map(KEY)), COL = { open: rgb(1, .89, .36), possible: rgb(1, .72, .48) }, M = 190;
+  const clean = s => String(s).replace(/[^\x20-\x7e]/g, "?");
+  let lines = 0; const done = new Set();
+  for (const f of files) {
+    const file = new File([f], "statement.pdf", { type: "application/pdf" }), st = await readStatement(file, bank), buf = await f.arrayBuffer();
+    const src = await PDFDocument.load(buf, { ignoreEncryption: true }); let pages;
+    if (!src.isEncrypted) pages = await out.copyPages(src, src.getPageIndices());
+    else { // a locked PDF cannot be copied, so its pages are drawn as pictures
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise; pages = [];
+      for (let i = 1; i <= doc.numPages; i++) { const pg = await doc.getPage(i), v = pg.getViewport({ scale: 2 }), c = document.createElement("canvas"); c.width = v.width; c.height = v.height;
+        await pg.render({ canvasContext: c.getContext("2d"), viewport: v }).promise; const img = await out.embedJpg(c.toDataURL("image/jpeg", .85));
+        const q = PDFLib.PDFPage.create(out); q.setSize(v.width / 2, v.height / 2); q.drawImage(img, { x: 0, y: 0, width: v.width / 2, height: v.height / 2 }); pages.push(q); }
+    }
+    const width = pages.map(q => { out.addPage(q); const b = q.getMediaBox(), w = b.x + b.width; q.setMediaBox(b.x, b.y, b.width + M, b.height); q.setCropBox(b.x, b.y, b.width + M, b.height); return w; });
+    st.lines.forEach((l, i) => {
+      const k = KEY(l); if (!mine.has(k)) return; lines++;
+      const t = want.get(k); if (!t || done.has(k)) return; done.add(k);
+      const pos = st.pos[i], next = st.pos[i + 1], q = pages[pos.page - 1], w = width[pos.page - 1], room = next && next.page === pos.page ? pos.top - next.top : Math.max(24, pos.top - pos.low + 13);
+      q.drawRectangle({ x: 26, y: pos.low - 4, width: w - 26 + M - 8, height: pos.top - pos.low + 14, color: COL[t.kind], opacity: .75, blendMode: BlendMode.Multiply });
+      const row = []; let cur = ""; clean(t.text).split(" ").forEach(x => { const s = cur ? cur + " " + x : x; if ((row.length ? font : bold).widthOfTextAtSize(s, 7.5) > M - 18 && cur) { row.push(cur); cur = x; } else cur = s; }); row.push(cur);
+      const max = Math.max(1, Math.floor((room + 2) / 8)); row.slice(0, max).forEach((s, j) => q.drawText(j === max - 1 && row.length > max ? s + " ..." : s, { x: w + 2, y: pos.top + 1 - j * 8, size: 7.5, font: j ? font : bold, color: rgb(.6, .08, .05) }));
+    });
+  }
+  return { bytes: await out.save(), lines, missing: todo.length - done.size };
+}
 
 /* ---------------- one period ---------------- */
 let RES = null, TAB = "summary";
@@ -470,21 +552,21 @@ function viewPeriod(pid, tab) {
   $("view").innerHTML = `
     <div class="bar"><div><h2>${esc(label)}</h2><div class="small muted">${esc(a.title)} · A/C ${esc(a.number || "not set")}</div></div>
       <div class="btns">
-        ${RES ? `<button type="button" id="xl">⬇ Download Excel</button>` : ""}
+        ${RES ? `<button type="button" id="mark">🖍 Marked statement</button><button type="button" id="xl">⬇ Download Excel</button>` : ""}
         ${closed ? (later ? "" : `<button type="button" id="reopen">Reopen</button>`) : `${RES ? `<button type="button" class="primary" id="close" ${Math.abs(RES.unexplained) > 0.009 ? "disabled" : ""}>Close period</button>` : ""}<button type="button" class="danger" id="del">Delete</button>`}
       </div></div>
     ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : uploadsHtml(p)}
     ${checksHtml(p, a, prev)}
     ${RES ? chipsHtml(p) + tabsHtml() + `<div id="tabBody"></div>` : ""}`;
   if (!closed) wireUploads(p, a);
-  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); }
+  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("mark").onclick = () => markedStatement(p, a); }
   if ($("close")) $("close").onclick = () => {
     const n = RES.open.length;
     if (!confirm(`Close this period?\n\n${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
     p.status = "closed"; p.closedAt = new Date().toISOString(); p.carryOut = R.carryForward(RES); save(); viewPeriod(p.id);
   };
   if ($("reopen")) $("reopen").onclick = () => { if (!confirm("Reopen this period to change it?")) return; p.status = "draft"; delete p.carryOut; save(); viewPeriod(p.id); };
-  if ($("del")) $("del").onclick = () => { if (!confirm("Delete this reconciliation? The uploaded statement and ledger in it will be removed.")) return; DB.periods = DB.periods.filter(x => x !== p); save(); go("#/account/" + a.id); };
+  if ($("del")) $("del").onclick = () => { if (!confirm("Delete this reconciliation? The uploaded statement and ledger in it will be removed.")) return; DB.periods = DB.periods.filter(x => x !== p); save(); keepPdfs(p.id, null); go("#/account/" + a.id); };
 }
 function uploadsHtml(p) {
   return `<div class="up">
@@ -512,7 +594,7 @@ function wireUploads(p, a) {
         if (other) throw new Error(`This statement is for ${other.short || other.title} (${other.number}).`);
         a.number = st.accountNumber; if (!a.title || a.title === "New account") a.title = st.title;
       }
-      p.stmt = st; p.stmtFile = f.name; save(); viewPeriod(p.id);
+      p.stmt = st; p.stmtFile = f.name; save(); await keepPdfs(p.id, [f]); viewPeriod(p.id);
     } catch (err) { say(err.message, "bad"); }
   };
   $("fLed").onchange = async e => {

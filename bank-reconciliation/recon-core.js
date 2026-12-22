@@ -87,16 +87,18 @@
         });
         const d = cell.date && dmy(cell.date);
         if (d) {
-          const row = { date: d, text: cell.text || "", inst: cell.inst || "", debit: num(cell.debit), credit: num(cell.credit), balance: num(cell.balance) };
+          const row = { date: d, text: cell.text || "", inst: cell.inst || "", debit: num(cell.debit), credit: num(cell.credit), balance: num(cell.balance), pos: { page: p, top: l.y, low: l.y } };
           if (/Opening Balance/i.test(row.text)) { opening = row.balance; cur = null; continue; }
           cur = row; tx.push(row);
         } else if (cur) {
-          if (cell.text) cur.text += " " + cell.text;
+          if (cell.text) { cur.text += " " + cell.text; if (cur.pos.page === p) cur.pos.low = l.y; }
           if (cell.inst) cur.inst += (cur.inst ? " " : "") + cell.inst;
         }
       }
     }
-    return finishStatement(meta, opening, tx);
+    const st = finishStatement(meta, opening, tx);
+    // where each line is printed; not enumerable, so it is not saved with the statement
+    return Object.defineProperty(st, "pos", { value: tx.map(t => t.pos) });
   }
 
   function finishStatement(meta, opening, tx) {
@@ -418,6 +420,20 @@
       .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
   }
 
+  /* ------------------------------------------------------------------ comments for the bank statement PDF */
+  // One entry for every statement line that is not matched: {line, kind: "open" | "possible", text}
+  function lineComments(res) {
+    const find = id => res.L.find(x => x.id === id), out = [];
+    res.B.forEach(b => {
+      if (b.synthetic || b.bf) return;
+      const m = b.m && res.matches.find(x => x.id === b.m);
+      if (!m) out.push({ line: b, kind: "open", text: "NOT MATCHED: not in the ledger. " + (/^(Receipt|Payment) not in /.test(b.cat) ? "" : b.cat + ". ") + (b.action === "carry" ? "Carried to the next period." : "Book a JV.") });
+      else if (m.type === "possible") { const l = find(m.ledger[0]);
+        out.push({ line: b, kind: "possible", text: (m.confirmed ? "AMOUNT DIFFERS: " : "NOT MATCHED: maybe ") + "ledger " + fmtDate(l.date) + " " + (l.doc ? l.doc + " " : "") + "has " + money(l.amt) + ", difference " + money(Math.abs(m.diff)) + "." + (m.confirmed ? "" : " Please check.") }); }
+    });
+    return out;
+  }
+
   // Items that stay open when a period is closed: they are checked again in the next period.
   function carryForward(res) {
     return res.open.map(it => ({ side: it.side, date: it.date, dir: it.dir, amt: it.amt, text: it.text, doc: it.doc || "", narration: it.narration || "", head: it.head,
@@ -560,6 +576,6 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);
