@@ -87,10 +87,22 @@ tr.tot td{font-weight:600;border-top:2px solid var(--line)}
 button.chip{display:flex;flex-direction:column;justify-content:flex-start;width:100%;text-align:left;transition:border-color .15s}
 button.chip:hover{border-color:var(--accent)}
 .chip .go{font-size:11.5px;color:var(--accent);font-weight:500;margin-top:auto;padding-top:3px}
-#diffDlg{width:min(980px,96vw)}
-#pdfDlg{width:min(1200px,97vw)}
-#pdfPages{height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#8a93a0;padding:10px;display:grid;gap:10px;align-content:start}
-#pdfPages canvas{width:100%;display:block;background:#fff}
+/* Windows that stay open together: moved by the title bar, resized at the corner, listed in the bar at the bottom */
+.win{position:fixed;z-index:40;display:flex;flex-direction:column;min-width:300px;min-height:180px;overflow:hidden;resize:both;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.28)}
+.win.front{border-color:var(--accent);box-shadow:0 16px 50px rgba(0,0,0,.4)}
+.win:focus{outline:none}
+.wbar{display:flex;align-items:center;gap:8px;padding:7px 8px 7px 14px;background:color-mix(in srgb,var(--c,var(--accent)) 16%,var(--card));border-bottom:1px solid var(--line);cursor:move;touch-action:none;user-select:none}
+.wbar h2{flex:1;min-width:0;font:600 15px/1.3 var(--body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wbar button{padding:4px 10px;font-size:13px;white-space:nowrap}
+.wbody{flex:1;min-height:0;overflow:auto;padding:14px;display:grid;gap:12px;grid-auto-rows:max-content;align-content:start}
+.wbody.pdf{display:flex;flex-direction:column}
+.pages{flex:1 0 0;min-height:240px;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#8a93a0;padding:10px;display:grid;gap:10px;grid-auto-rows:max-content;align-content:start}
+.pages canvas{width:100%;display:block;background:#fff}
+#dock{position:fixed;z-index:39;left:50%;bottom:6px;transform:translateX(-50%);display:flex;gap:6px;max-width:calc(100vw - 16px);overflow-x:auto;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#dock button{padding:5px 11px;font-size:13px;white-space:nowrap}
+#dock button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:600}
+#dock button.on{background:color-mix(in srgb,var(--accent) 12%,var(--card))}
+@media (max-width:799px){.win{resize:none}.wbar{cursor:default}.wbar [data-w=max]{display:none}#dock [data-d=tile]{display:none}}
 span.key{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
 .dif{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .dif summary,.dif .line{display:flex;gap:10px;align-items:baseline;padding:10px 12px;font-weight:500}
@@ -198,8 +210,8 @@ details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
   </form>
 </dialog>
 
-<dialog id="pdfDlg" aria-labelledby="pdfTitle"><div class="dlg" id="pdfBody"></div></dialog>
-<dialog id="diffDlg" aria-labelledby="diffTitle"><div class="dlg" id="diffBody"></div></dialog>
+<div id="wins"></div>
+<div id="dock" role="toolbar" aria-label="Open windows" hidden></div>
 
 <script>
 "use strict";
@@ -244,7 +256,7 @@ function route() {
   if (h[0] === "period" && h[1]) return viewPeriod(h[1], h[2]);
   viewBanks();
 }
-function head(title, crumbs) { $("view").className = ""; document.body.classList.toggle("per", crumbs.length > 3); $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : `<span aria-current="page">${esc(c[0])}</span>`).join(""); document.title = title + " · Rafiq Builders"; }
+function head(title, crumbs) { $("view").className = ""; document.body.classList.toggle("per", crumbs.length > 3); if (crumbs.length < 4) closeWins(); $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : `<span aria-current="page">${esc(c[0])}</span>`).join(""); document.title = title + " · Rafiq Builders"; }
 function alertBox(t, kind) { const m = document.createElement("div"); m.className = "msg " + (kind || "info"); m.textContent = t; $("view").prepend(m); m.scrollIntoView({ block: "nearest" }); }
 
 /* ---------------- banks ---------------- */
@@ -505,6 +517,90 @@ function chainFor(a, mine, prev, p) {
 function dayAfter(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + 1); return d.toISOString().slice(0, 10); }
 function dayBefore(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
 
+/* ---------------- windows that can be open at the same time ---------------- */
+let WINCTX = [];
+const OPENERS = {
+  diff: ["Difference", () => showBreakdown(WINCTX[0], "diff")], book: ["Items to book", () => showBreakdown(WINCTX[0], "book")], carry: ["Timing items", () => showBreakdown(WINCTX[0], "carry")],
+  stmt: ["🖍 Statement", () => markedStatement(...WINCTX)], led: ["🖍 Ledger", () => markedLedger(...WINCTX)] };
+const WINS = new Map(), ROOMY = window.matchMedia("(min-width:800px)");
+let WINPID = null, winZ = 40, winMoved = false; // winMoved: the user placed a window, so opening another one does not rearrange them
+function win(key, title, color) {
+  let w = WINS.get(key);
+  if (w) { w.min = false; showWin(w); return w; }
+  const el = document.createElement("section"), from = document.activeElement;
+  el.className = "win"; el.tabIndex = -1; el.dataset.win = key; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", title); el.style.setProperty("--c", color);
+  el.innerHTML = `<div class="wbar"><h2>${title}</h2><span class="btns" style="flex-wrap:nowrap"></span><button type="button" data-w="min" title="Hide this window; it stays in the bar below" aria-label="Minimise">—</button><button type="button" data-w="max" title="Full size, or back" aria-label="Full size">⛶</button><button type="button" data-w="x">Close</button></div><div class="wnote"></div><div class="wbody"></div>`;
+  $("wins").append(el);
+  w = { key, el, body: el.querySelector(".wbody"), btns: el.querySelector(".wbar .btns"), note: el.querySelector(".wnote"), open: true, min: false, max: false };
+  WINS.set(key, w);
+  w.close = () => { w.open = false; WINS.delete(key); el.remove(); if (!WINS.size) winMoved = false; placeWins(); if (from && from.isConnected && el !== from) from.focus({ preventScroll: true }); };
+  el.querySelector("[data-w=x]").onclick = w.close;
+  el.querySelector("[data-w=min]").onclick = () => minWin(w);
+  const full = () => { w.max = !w.max; if (w.max) { w.box = [el.style.left, el.style.top, el.style.width, el.style.height]; setBox(w, 0, 0, 1, 1); } else if (w.box) ["left", "top", "width", "height"].forEach((k, i) => el.style[k] = w.box[i]); showWin(w); };
+  el.querySelector("[data-w=max]").onclick = full;
+  const bar = el.querySelector(".wbar");
+  bar.ondblclick = e => { if (!e.target.closest("button") && ROOMY.matches) full(); };
+  bar.onpointerdown = e => {
+    if (e.target.closest("button") || e.button || !ROOMY.matches) return;
+    const b = el.getBoundingClientRect(), dx = e.clientX - b.left, dy = e.clientY - b.top; bar.setPointerCapture(e.pointerId);
+    bar.onpointermove = m => { if (Math.abs(m.clientX - e.clientX) + Math.abs(m.clientY - e.clientY) < 4) return; winMoved = true; w.max = false;
+      el.style.left = Math.min(window.innerWidth - 90, Math.max(90 - b.width, m.clientX - dx)) + "px"; el.style.top = Math.min(window.innerHeight - 60, Math.max(0, m.clientY - dy)) + "px"; };
+    bar.onpointerup = bar.onpointercancel = () => { bar.onpointermove = null; };
+  };
+  let size = "";
+  el.addEventListener("pointerdown", () => { size = el.style.width + el.style.height; if (!el.classList.contains("front")) showWin(w, true); });
+  el.addEventListener("pointerup", () => { if (size !== el.style.width + el.style.height) { winMoved = true; w.max = false; } });
+  el.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); w.close(); } });
+  if (winMoved) setBox(w, .2 + WINS.size * .03, .06 + WINS.size * .05, .6, .7); else placeWins();
+  showWin(w); return w;
+}
+// A box in shares of the free area (the window without the bar at the bottom)
+function setBox(w, x, y, wd, h) {
+  const W = window.innerWidth - 12, H = window.innerHeight - 56, st = w.el.style;
+  st.left = 6 + x * W + "px"; st.top = 6 + y * H + "px"; st.width = wd * W - 4 + "px"; st.height = h * H - 4 + "px";
+}
+function placeWins(force) {
+  const list = [...WINS.values()].filter(w => !w.min);
+  if (!ROOMY.matches) list.forEach(w => setBox(w, 0, 0, 1, 1));
+  else if (force || !winMoved) {
+    if (force) winMoved = false;
+    list.forEach(w => { w.max = false; });
+    const n = list.length, cols = n < 2 ? 1 : n < 5 ? 2 : 3, rows = Math.ceil(n / cols), tall = cols * rows - n + 1; // the first one takes the empty places
+    if (n === 1) { const wd = list[0].wide ? .9 : Math.min(1, 1000 / window.innerWidth); setBox(list[0], (1 - wd) / 2, .02, wd, .96); }
+    else list.forEach((w, i) => { const at = i ? i + tall - 1 : 0, c = Math.floor(at / rows), y = at % rows; setBox(w, c / cols, y / rows, 1 / cols, (i ? 1 : tall) / rows); });
+  }
+  dock();
+}
+function showWin(w, keepFocus) {
+  if (w.min) { w.min = false; }
+  w.el.hidden = false; w.el.style.zIndex = ++winZ;
+  WINS.forEach(x => x.el.classList.toggle("front", x === w)); dock();
+  if (!keepFocus) w.el.focus({ preventScroll: true });
+}
+function minWin(w) { w.min = true; w.el.hidden = true; w.el.classList.remove("front"); placeWins(); }
+function closeWins() { [...WINS.values()].forEach(w => w.close()); }
+function dock() {
+  const d = $("dock"), all = [...WINS.values()]; d.hidden = !all.length; d.style.zIndex = winZ + 1;
+  // every window is offered here, so a second one can be opened even when the first covers the page
+  d.innerHTML = Object.keys(OPENERS).map(k => { const w = WINS.get(k); return `<button type="button" data-k="${k}" class="${w ? "on" : ""}" aria-pressed="${!!w && !w.min && w.el.classList.contains("front")}" title="${w ? (w.min ? "Show again" : "Bring to the front") : "Open beside the others"}">${w ? (w.min ? "▁ " : "● ") : "+ "}${OPENERS[k][0]}</button>`; }).join("") + (all.length > 1 ? `<button type="button" data-d="tile">▦ Side by side</button><button type="button" data-d="all">Close all</button>` : "");
+  d.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const w = WINS.get(b.dataset.k), was = w && w.min; if (!w) return OPENERS[b.dataset.k][1](); w.min = false; if (was) { w.el.hidden = false; placeWins(); } showWin(w); });
+  if (all.length > 1) { d.querySelector("[data-d=tile]").onclick = () => { all.forEach(w => { w.min = false; w.el.hidden = false; }); placeWins(true); }; d.querySelector("[data-d=all]").onclick = closeWins; }
+}
+window.addEventListener("resize", () => placeWins());
+// The page behind stays usable: after a decision the lists follow at once, a marked PDF says that it is old.
+function freshWins(p, a) {
+  WINCTX = [p, a];
+  if (WINPID !== p.id) { closeWins(); WINPID = p.id; return; }
+  if (!RES) return closeWins();
+  ["diff", "book", "carry"].forEach(k => { if (WINS.has(k)) drawBreakdown(p, k, WINS.get(k)); });
+  [["stmt", R.lineComments, markedStatement], ["led", R.ledgerComments, markedLedger]].forEach(([k, f, again]) => {
+    const w = WINS.get(k); if (!w || !w.sig) return;
+    const old = w.sig !== marks(f(RES)); w.note.innerHTML = old ? `<div class="msg warn" style="margin:8px 14px 0">Decisions have changed since this was made. <button type="button">Make it again</button></div>` : "";
+    if (old) w.note.querySelector("button").onclick = () => again(p, a, true);
+  });
+}
+const marks = todo => JSON.stringify(todo.map(t => [t.line.id, t.kind, t.text]));
+
 /* ---------------- the bank's PDF with unmatched lines marked ---------------- */
 // The statement PDFs are kept in this browser (IndexedDB) next to the period.
 async function keepPdfs(pid, files) {
@@ -520,14 +616,14 @@ async function drawPages(bytes, box) { // drawn here, so it also shows where the
     c.width = v.width; c.height = v.height; c.setAttribute("aria-label", "Page " + i); box.append(c); await pg.render({ canvasContext: c.getContext("2d"), viewport: v }).promise;
   }
 }
-async function markedStatement(p, a) {
-  const dlg = $("pdfDlg"), body = $("pdfBody"), todo = R.lineComments(RES);
-  const top = `<div class="bar"><h2 id="pdfTitle">Statement with unmatched entries marked</h2><div class="btns" id="pdfBtns"><button type="button" id="pdfX">Close</button></div></div>`;
-  const show = html => { body.innerHTML = top + html; $("pdfX").onclick = () => dlg.close(); if (!dlg.open) dlg.showModal(); };
-  dlg.onclose = () => { body.innerHTML = ""; };
+async function markedStatement(p, a, again) {
+  if (WINS.has("stmt") && WINS.get("stmt").sig && !again) return showWin(WINS.get("stmt"));
+  const w = win("stmt", "Statement with unmatched entries marked", "var(--bk)"), body = w.body, todo = R.lineComments(RES), q = x => body.querySelector(x);
+  w.wide = true; w.sig = ""; w.note.innerHTML = ""; body.classList.add("pdf"); placeWins();
+  const show = html => { body.innerHTML = html; w.btns.innerHTML = ""; };
   const ask = t => { show(`<div class="msg ${t ? "bad" : "info"}">${esc(t || "This period was made before statements were kept here. Choose the same bank statement PDF once; it is then remembered on this computer.")}</div>
-      <div class="small muted">Statement: ${esc(p.stmtFile || "")}</div><label>Bank statement PDF<input type="file" id="pdfF" accept=".pdf,application/pdf" multiple></label>`);
-    $("pdfF").onchange = async e => { const fs = [...e.target.files]; if (fs.length) run(fs, true); }; };
+      <div class="small muted">Statement: ${esc(p.stmtFile || "")}</div><label>Bank statement PDF<input type="file" class="pdfF" accept=".pdf,application/pdf" multiple></label>`);
+    q(".pdfF").onchange = async e => { const fs = [...e.target.files]; if (fs.length) run(fs, true); }; };
   const run = async (files, fresh) => {
     show(`<div class="msg info">Marking the statement…</div>`);
     try {
@@ -535,35 +631,36 @@ async function markedStatement(p, a) {
       const r = await markPdf(files, a.bank, todo, p);
       if (!r.lines) return ask("The entries of this period are not in this PDF. Choose the statement this period was made from.");
       if (fresh) await keepPdfs(p.id, files);
-      if (!dlg.open) return;
+      if (!w.open) return;
       const blob = new Blob([r.bytes], { type: "application/pdf" });
       const n = k => todo.filter(t => t.kind === k).length;
       show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the ledger: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched. Entries that are only in the ledger are not in the bank's PDF; see Marked ledger.</span></div>
-        ${r.missing ? `<div class="msg warn">${r.missing} unmatched entr${r.missing === 1 ? "y was" : "ies were"} not found in the chosen PDF. Choose all the PDFs of this period together. <button type="button" id="pdfAgain">Choose PDFs</button></div>` : ""}
+        ${r.missing ? `<div class="msg warn">${r.missing} unmatched entr${r.missing === 1 ? "y was" : "ies were"} not found in the chosen PDF. Choose all the PDFs of this period together. <button type="button" class="again">Choose PDFs</button></div>` : ""}
         ${todo.length ? "" : `<div class="msg good">Every statement entry is matched. Nothing to mark.</div>`}
-        <div id="pdfPages" tabindex="0" role="region" aria-label="Marked bank statement"></div>`);
-      drawPages(r.bytes, $("pdfPages")).catch(() => {});
-      const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; $("pdfBtns").prepend(b);
+        <div class="pages" tabindex="0" role="region" aria-label="Marked bank statement"></div>`);
+      w.sig = marks(todo); drawPages(r.bytes, q(".pages")).catch(() => {});
+      const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; w.btns.append(b);
       b.onclick = () => download(blob, (a.short || a.title).replace(/[^\w\- ]+/g, "") + " marked statement " + p.stmt.from + " to " + p.stmt.to + ".pdf");
-      if ($("pdfAgain")) $("pdfAgain").onclick = () => ask("");
+      if (q(".again")) q(".again").onclick = () => ask("");
     } catch (e) { ask(e.message); }
   };
   const kept = await IDB.get("pdf|" + p.id).catch(() => null);
   if (kept && kept.length) run(kept, false); else ask("");
 }
-async function markedLedger(p, a) {
-  const dlg = $("pdfDlg"), body = $("pdfBody"), todo = R.ledgerComments(RES), n = k => todo.filter(t => t.kind === k).length;
-  const show = html => { body.innerHTML = `<div class="bar"><h2 id="pdfTitle">Ledger with unmatched entries marked</h2><div class="btns" id="pdfBtns"><button type="button" id="pdfX">Close</button></div></div>` + html; $("pdfX").onclick = () => dlg.close(); if (!dlg.open) dlg.showModal(); };
-  dlg.onclose = () => { body.innerHTML = ""; };
+async function markedLedger(p, a, again) {
+  if (WINS.has("led") && WINS.get("led").sig && !again) return showWin(WINS.get("led"));
+  const w = win("led", "Ledger with unmatched entries marked", "var(--lg)"), body = w.body, todo = R.ledgerComments(RES), n = k => todo.filter(t => t.kind === k).length;
+  w.wide = true; w.sig = ""; w.note.innerHTML = ""; body.classList.add("pdf"); placeWins();
+  const show = html => { body.innerHTML = html; w.btns.innerHTML = ""; };
   show(`<div class="msg info">Making the ledger PDF…</div>`);
   try {
     await loadPdfLib(); await loadPdfJs();
-    const bytes = await ledgerPdf(p, a, todo); if (!dlg.open) return;
+    const bytes = await ledgerPdf(p, a, todo); if (!w.open) return;
     show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the bank: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched.</span></div>
       ${todo.length ? "" : `<div class="msg good">Every ledger entry is matched. Nothing to mark.</div>`}
-      <div id="pdfPages" tabindex="0" role="region" aria-label="Marked ledger"></div>`);
-    drawPages(bytes, $("pdfPages")).catch(() => {});
-    const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; $("pdfBtns").prepend(b);
+      <div class="pages" tabindex="0" role="region" aria-label="Marked ledger"></div>`);
+    w.sig = marks(todo); drawPages(bytes, body.querySelector(".pages")).catch(() => {});
+    const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; w.btns.append(b);
     b.onclick = () => download(new Blob([bytes], { type: "application/pdf" }), (a.short || a.title).replace(/[^\w\- ]+/g, "") + " marked ledger " + p.stmt.from + " to " + p.stmt.to + ".pdf");
   } catch (e) { show(`<div class="msg bad">${esc(e.message)}</div>`); }
 }
@@ -660,7 +757,7 @@ function viewPeriod(pid, tab) {
     ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : RES ? "" : uploadsHtml(p)}
     ${RES ? `<div class="side">${checksHtml(p, a, prev)}${closed ? "" : sideCard("files", "Files", "", uploadsHtml(p)) + `<div id="upMsg"></div>` + sideCard("how", "How to finish this period", "", HOW)}</div>
       <div class="work">${chipsHtml(p)}${tabsHtml()}<div id="tabBody"></div></div>` : checksHtml(p, a, prev)}`;
-  $("view").className = RES ? "split" : "";
+  $("view").className = RES ? "split" : ""; freshWins(p, a);
   document.querySelectorAll("[data-side]").forEach(d => d.firstElementChild.onclick = () => { SIDE[d.dataset.side] = !d.open; });
   if (!closed) wireUploads(p, a);
   if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("mark").onclick = () => markedStatement(p, a); $("markL").onclick = () => markedLedger(p, a); }
@@ -792,7 +889,10 @@ function pic(label) {
   return `<span class="pic" aria-hidden="true">${b == null ? "🏦 <b>≠</b>📒" : `🏦${m(b)}📒${m(l)}`}</span>`;
 }
 // What the difference is made of: groups that add up to it, each opens to its entries.
-function showBreakdown(p, kind) {
+const BREAK = { diff: "var(--bad)", book: "var(--warn)", carry: "var(--tm)" };
+function showBreakdown(p, kind) { const w = win(kind, "", BREAK[kind]); drawBreakdown(p, kind, w); }
+function drawBreakdown(p, kind, w) {
+  const seen = [...w.body.querySelectorAll("details[open]")].map(d => d.dataset.g), at = w.body.scrollTop;
   const V = {
     diff: { title: "What the difference is", total: "Difference (bank − ledger)", f: null },
     book: { title: "Items to book by JV", total: "Effect of all JVs on the ledger balance", f: x => x.action !== "carry" },
@@ -804,19 +904,17 @@ function showBreakdown(p, kind) {
   const rows = g => g.items.map(it => `<tr><td class="d">${esc(D(it.date))}</td><td>${it.side === "bank" ? "Bank" : "Ledger"}</td>
     <td class="wrap">${esc(itText(it))}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
     <td class="small">${ACT[it.action]}${ur(ACT[it.action])}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
-  $("diffBody").innerHTML = `<div class="bar"><h2 id="diffTitle">${V.title}${ur(V.title)}</h2><button type="button" id="diffX">Close</button></div>
+  w.el.querySelector("h2").textContent = V.title; w.el.setAttribute("aria-label", V.title);
+  w.body.innerHTML = `${ur(V.title)}
     ${kind === "diff" ? `<div class="small muted">Bank ${fmtS(p.stmt.closing)} − ledger ${fmtS(p.ledger.closing)} = <b>${fmtS(R.r2(p.stmt.closing - p.ledger.closing))}</b></div>` : ""}
     ${groups.length ? `<div class="small muted">Click a line to see its entries. + makes the bank higher than the ledger, ( ) makes it lower.<span class="ur" lang="ur">تفصیل دیکھنے کے لیے کسی لائن پر کلک کریں۔ <bdi dir="ltr">+</bdi> کا مطلب ہے بینک لیجر سے زیادہ، اور <bdi dir="ltr">( )</bdi> کا مطلب ہے بینک لیجر سے کم۔</span></div>` : `<div class="msg good">${kind === "diff" && !un ? `There is no difference. Every entry matches.<span class="ur" lang="ur">کوئی فرق نہیں۔ تمام انٹریاں مل گئی ہیں۔</span>` : `No items.<span class="ur" lang="ur">کوئی انٹری نہیں۔</span>`}</div>`}
-    ${groups.map(g => `<details class="dif"><summary>${pic(g.label)}<span class="t">${esc(g.label)} <span class="tag">${g.items.length}</span>${ur(g.label)}</span>${amt(g.total)}</summary>
+    ${groups.map(g => `<details class="dif" data-g="${esc(g.label)}" ${seen.includes(g.label) ? "open" : ""}><summary>${pic(g.label)}<span class="t">${esc(g.label)} <span class="tag">${g.items.length}</span>${ur(g.label)}</span>${amt(g.total)}</summary>
       <div class="tw"><table><thead><tr><th>Date</th><th>Side</th><th>Details</th><th>Action</th><th class="n">Effect</th></tr></thead><tbody>${rows(g)}</tbody></table></div></details>`).join("")}
     ${un ? `<div class="dif"><div class="line"><span class="t">Not explained by any entry. Check that both files cover the same dates.<span class="ur" lang="ur">یہ فرق کسی انٹری سے واضح نہیں ہو رہا۔ دیکھیں کہ دونوں فائلیں ایک ہی تاریخوں کی ہیں۔</span></span>${amt(un)}</div></div>` : ""}
     ${groups.length || un ? `<div class="dif sum"><div class="line"><span class="t">${V.total}${ur(V.total)}</span>${amt(total)}</div></div>` : ""}
-    ${groups.length ? `<div class="btns"><button type="button" class="primary" id="diffGo">Open Items to action</button></div>` : ""}`;
-  const dlg = $("diffDlg");
-  $("diffX").onclick = () => dlg.close();
-  if ($("diffGo")) $("diffGo").onclick = () => { dlg.close(); openTab("todo"); };
-  dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
-  dlg.showModal(); dlg.scrollTop = 0;
+    ${groups.length ? `<div class="btns"><button type="button" class="primary go2">Open Items to action</button></div>` : ""}`;
+  const go2 = w.body.querySelector(".go2"); if (go2) go2.onclick = () => { minWin(w); openTab("todo"); };
+  w.body.scrollTop = at;
 }
 const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
 function tabsHtml() {
