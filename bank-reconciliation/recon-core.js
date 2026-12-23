@@ -590,6 +590,55 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
+  /* ------------------------------------------------------------------ what a new ledger (or statement) corrected */
+  // before, after: results of reconcile for the same period. Returns
+  // {before, after: {bank, ledger, diff, open}, fixed: [{side, date, dir, amt, text, doc, why, how}], fresh: [same with why], other: [same with how]}:
+  // entries that were open and are not any more, entries that are open only now, and ledger changes that touch neither.
+  function corrections(before, after) {
+    const keyed = list => { const n = {}, m = new Map(); list.forEach(i => { const k = i.synthetic === "opening" ? "opening|" + i.amt + i.dir : sig(i); n[k] = (n[k] || 0) + 1; m.set(k + "#" + n[k], i); }); return m; };
+    const flip = m => new Map([...m].map(([k, i]) => [i, k]));
+    const all = x => keyed(x.B.concat(x.L)), b = all(before), a = all(after), bk = flip(b), ak = flip(a);
+    const open = x => new Set(x.open), bOpen = open(before), aOpen = open(after);
+    const say = i => [i.doc, fmtDate(i.date), String(i.text || i.narration || "").slice(0, 60), money(i.amt)].filter(Boolean).join(" ");
+    const few = l => l.slice(0, 3).map(say).join("; ") + (l.length > 3 ? " and " + (l.length - 3) + " more" : "");
+    const real = i => i.side === "ledger" && !i.synthetic && !i.bf;
+    const gone = [...b].filter(([k, i]) => real(i) && !a.has(k)).map(x => x[1]), added = [...a].filter(([k, i]) => real(i) && !b.has(k)).map(x => x[1]);
+    const now = new Map(), was = new Map(); // a line that was edited: same document number, other amount, date or text
+    [(x, y) => x.text === y.text, (x, y) => Math.abs(x.amt - y.amt) < 0.009, (x, y) => gone.filter(i => i.doc === x.doc).length === 1 && added.filter(i => i.doc === x.doc).length === 1].forEach(ok =>
+      gone.forEach(x => { if (!x.doc || now.has(x)) return; const y = added.find(i => i.doc === x.doc && !was.has(i) && ok(x, i)); if (y) { now.set(x, y); was.set(y, x); } }));
+    const edit = (x, y) => [x.dir !== y.dir ? "side " + (x.dir === "in" ? "receipt" : "payment") + " to " + (y.dir === "in" ? "receipt" : "payment") : "", Math.abs(x.amt - y.amt) > 0.009 ? "amount " + money(x.amt) + " to " + money(y.amt) : "",
+      x.date !== y.date ? "date " + fmtDate(x.date) + " to " + fmtDate(y.date) : "", x.text !== y.text ? "name \"" + String(x.text).slice(0, 40) + "\" to \"" + String(y.text).slice(0, 40) + "\"" : ""].filter(Boolean).join(", ") || "details changed";
+    const told = new Set(), row = (i, x) => Object.assign({ side: i.side, date: i.date, dir: i.dir, amt: i.amt, text: String(i.text || i.narration || "").slice(0, 90), doc: i.doc || "" }, x);
+    const why = res => { const m = new Map(); breakdown(res).forEach(g => g.items.forEach(i => m.set(i, g.label))); return m; }, wb = why(before), wa = why(after);
+    const how = i => {
+      if (i.synthetic === "opening") return "Opening balance corrected";
+      const y = a.get(bk.get(i));
+      if (!y) {
+        if (i.synthetic === "diff") return "Amount corrected in the ledger";
+        if (i.side === "bank") return "Not in the new statement";
+        if (now.has(i)) { told.add(now.get(i)); return "Corrected in the ledger: " + edit(i, now.get(i)); }
+        told.add(i); return "Removed from the ledger";
+      }
+      const m = after.matches.find(x => x.id === y.m); if (!m) return "Matched";
+      const ls = m.ledger.map(id => after.L.find(x => x.id === id)).filter(x => x && x !== y), bs = m.bank.map(id => after.B.find(x => x.id === id)).filter(x => x && x !== y);
+      ls.forEach(x => told.add(x));
+      if (m.type === "possible") return "Confirmed as the same payment: " + few(y.side === "bank" ? ls : bs);
+      if (m.type === "reversed") return "Reversed in the ledger: " + few(ls.filter(x => x.dir !== y.dir).length ? ls.filter(x => x.dir !== y.dir) : ls);
+      if (y.side === "ledger" && bs.length) return "Matched with the bank: " + few(bs);
+      const edited = ls.find(x => was.has(x)); if (edited) return "Corrected in the ledger: " + (edited.doc ? edited.doc + " " : "") + edit(was.get(edited), edited);
+      return (ls.some(x => added.includes(x)) ? (m.type === "jv" || ls.some(x => /^JV/i.test(x.doc || "")) ? "Booked by JV: " : "Entered in the ledger: ") : "Matched with the ledger: ") + few(ls);
+    };
+    const stillOpen = i => { const y = a.get(bk.get(i)); return y && aOpen.has(y); };
+    const fixed = before.open.filter(i => !stillOpen(i)).map(i => { if (now.has(i) && aOpen.has(now.get(i))) return null; // edited but still not matched
+      return row(i, { why: wb.get(i) || "", how: how(i) }); }).filter(Boolean);
+    const fresh = after.open.filter(i => { const x = b.get(ak.get(i)); return !(x && bOpen.has(x)); }).map(i => { told.add(i); return row(i, { why: wa.get(i) || "", how: was.has(i) ? "Changed in the ledger: " + edit(was.get(i), i) : "" }); });
+    gone.forEach(i => { if (now.has(i) && told.has(now.get(i))) told.add(i); });
+    const other = gone.filter(i => !told.has(i) && !bOpen.has(i)).map(i => row(i, { how: now.has(i) ? "Changed: " + edit(i, now.get(i)) : "Removed from the ledger" }))
+      .concat(added.filter(i => !told.has(i) && !was.has(i)).map(i => row(i, { how: "Added to the ledger" })));
+    const by = (x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0, sum = x => ({ bank: x.bankClose, ledger: x.ledgerClose, diff: r2(x.bankClose - x.ledgerClose), open: x.open.length });
+    return { before: sum(before), after: sum(after), fixed: fixed.sort(by), fresh: fresh.sort(by), other: other.sort(by) };
+  }
+
   /* ------------------------------------------------------------------ entries posted in another account's ledger */
   // me, others: {id, open: [open items]}. An entry in one account's bank that is open there, and in another account's
   // ledger where it is open too, was most likely posted to the wrong account.
@@ -620,6 +669,6 @@
     return out.sort((x, y) => rank[x.sure] - rank[y.sure] || (x.bank[0].date < y.bank[0].date ? -1 : 1));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, ledgerComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups, crossAccounts };
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, ledgerComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups, crossAccounts, corrections };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);
