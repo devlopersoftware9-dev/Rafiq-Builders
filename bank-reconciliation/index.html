@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bank Reconciliation · Rafiq Builders</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&family=Noto+Nastaliq+Urdu:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{
   --ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--accent:var(--brand,#534AB7);--accent-ink:#fff;
@@ -87,6 +87,11 @@ button.chip:hover{border-color:var(--accent)}
 .dif summary:hover{background:var(--paper)}
 .dif summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .dif .t{flex:1}
+.ur{display:block;direction:rtl;text-align:left;font:400 14px/2.1 "Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Urdu Typesetting","Segoe UI",Tahoma,sans-serif;color:var(--ink)}
+h2 .ur{font-size:15px}td .ur{font-size:12px}
+.pic{flex:none;white-space:nowrap;font-size:15px}
+.pic b{font-size:13px;margin-right:6px}.pic .y{color:var(--good)}.pic .x{color:var(--bad)}
+@media (max-width:640px){.pic{display:none}}
 .dif .a{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
 .dif .a.neg{color:var(--bad)}
 .dif.sum{background:var(--paper)}
@@ -693,6 +698,23 @@ function wireChips(p) {
     diff: () => showBreakdown(p, "diff"), book: () => showBreakdown(p, "book"), carry: () => showBreakdown(p, "carry") };
   document.querySelectorAll("[data-chip]").forEach(b => b.onclick = act[b.dataset.chip]);
 }
+// Urdu beside the English in the difference window, for users who do not read English.
+const UR = {
+  "What the difference is": "فرق کس چیز کا ہے", "Items to book by JV": "جے وی کے ذریعے درج کرنے والی انٹریاں", "Timing items carried forward": "اگلے پیریڈ میں لے جائی جانے والی انٹریاں",
+  "Difference (bank − ledger)": "بینک اور لیجر کا کل فرق", "Effect of all JVs on the ledger balance": "تمام جے وی کا لیجر کے بیلنس پر اثر", "Total of timing items": "ان انٹریوں کا کل",
+  "Received in the bank, not in the ledger": "رقم بینک میں آئی ہے، لیکن لیجر میں درج نہیں", "Paid from the bank, not in the ledger": "رقم بینک سے گئی ہے، لیکن لیجر میں درج نہیں",
+  "Receipt in the ledger, not in the bank": "لیجر میں وصولی درج ہے، لیکن بینک میں رقم نہیں آئی", "Payment in the ledger, not in the bank": "لیجر میں ادائیگی درج ہے، لیکن بینک سے رقم نہیں گئی",
+  "Opening balance difference": "شروع کے بیلنس کا فرق", "Same payment, different amount (confirmed)": "ایک ہی انٹری ہے، لیکن رقم مختلف ہے (تصدیق شدہ)",
+  "Possible matches with a different amount (not decided yet)": "ملتی جلتی انٹریاں، لیکن رقم مختلف ہے (ابھی فیصلہ نہیں ہوا)",
+  "Staff salary": "عملے کی تنخواہ", "Bank charges": "بینک چارجز", "Bank profit": "بینک کا منافع", "Transfer between own accounts": "اپنے ہی اکاؤنٹس کے درمیان منتقلی",
+  "Book JV in ledger": "لیجر میں جے وی درج کریں", "Reverse in ledger": "لیجر میں ریورس کریں", "Carry forward (timing)": "اگلے پیریڈ میں لے جائیں"
+};
+const ur = t => { const w = UR[t] || t.split(": ").map(x => UR[x]).filter(Boolean).map((x, i) => i ? `(${x})` : x).join(" "); return w ? `<span class="ur" lang="ur">${w}</span>` : ""; };
+// 🏦 bank, 📒 ledger: a tick where the entry is, a cross where it is missing
+function pic(label) {
+  const [b, l] = /not in the ledger/.test(label) ? [1, 0] : /not in the bank/.test(label) ? [0, 1] : [], m = v => v ? `<b class="y">✓</b>` : `<b class="x">✗</b>`;
+  return `<span class="pic" aria-hidden="true">${b == null ? "🏦 <b>≠</b>📒" : `🏦${m(b)}📒${m(l)}`}</span>`;
+}
 // What the difference is made of: groups that add up to it, each opens to its entries.
 function showBreakdown(p, kind) {
   const V = {
@@ -705,14 +727,14 @@ function showBreakdown(p, kind) {
   const amt = n => `<span class="a ${n < 0 ? "neg" : ""}">${n > 0 ? "+" : ""}${fmtS(n)}</span>`;
   const rows = g => g.items.map(it => `<tr><td class="d">${esc(D(it.date))}</td><td>${it.side === "bank" ? "Bank" : "Ledger"}</td>
     <td class="wrap">${esc(itText(it))}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
-    <td class="small">${ACT[it.action]}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
-  $("diffBody").innerHTML = `<div class="bar"><h2 id="diffTitle">${V.title}</h2><button type="button" id="diffX">Close</button></div>
+    <td class="small">${ACT[it.action]}${ur(ACT[it.action])}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
+  $("diffBody").innerHTML = `<div class="bar"><h2 id="diffTitle">${V.title}${ur(V.title)}</h2><button type="button" id="diffX">Close</button></div>
     ${kind === "diff" ? `<div class="small muted">Bank ${fmtS(p.stmt.closing)} − ledger ${fmtS(p.ledger.closing)} = <b>${fmtS(R.r2(p.stmt.closing - p.ledger.closing))}</b></div>` : ""}
-    ${groups.length ? `<div class="small muted">Click a line to see its entries. + makes the bank higher than the ledger, ( ) makes it lower.</div>` : `<div class="msg good">${kind === "diff" && !un ? "There is no difference. Every entry matches." : "No items."}</div>`}
-    ${groups.map(g => `<details class="dif"><summary><span class="t">${esc(g.label)} <span class="tag">${g.items.length}</span></span>${amt(g.total)}</summary>
+    ${groups.length ? `<div class="small muted">Click a line to see its entries. + makes the bank higher than the ledger, ( ) makes it lower.<span class="ur" lang="ur">تفصیل دیکھنے کے لیے کسی لائن پر کلک کریں۔ <bdi dir="ltr">+</bdi> کا مطلب ہے بینک لیجر سے زیادہ، اور <bdi dir="ltr">( )</bdi> کا مطلب ہے بینک لیجر سے کم۔</span></div>` : `<div class="msg good">${kind === "diff" && !un ? `There is no difference. Every entry matches.<span class="ur" lang="ur">کوئی فرق نہیں۔ تمام انٹریاں مل گئی ہیں۔</span>` : `No items.<span class="ur" lang="ur">کوئی انٹری نہیں۔</span>`}</div>`}
+    ${groups.map(g => `<details class="dif"><summary>${pic(g.label)}<span class="t">${esc(g.label)} <span class="tag">${g.items.length}</span>${ur(g.label)}</span>${amt(g.total)}</summary>
       <div class="tw"><table><thead><tr><th>Date</th><th>Side</th><th>Details</th><th>Action</th><th class="n">Effect</th></tr></thead><tbody>${rows(g)}</tbody></table></div></details>`).join("")}
-    ${un ? `<div class="dif"><div class="line"><span class="t">Not explained by any entry. Check that both files cover the same dates.</span>${amt(un)}</div></div>` : ""}
-    ${groups.length || un ? `<div class="dif sum"><div class="line"><span class="t">${V.total}</span>${amt(total)}</div></div>` : ""}
+    ${un ? `<div class="dif"><div class="line"><span class="t">Not explained by any entry. Check that both files cover the same dates.<span class="ur" lang="ur">یہ فرق کسی انٹری سے واضح نہیں ہو رہا۔ دیکھیں کہ دونوں فائلیں ایک ہی تاریخوں کی ہیں۔</span></span>${amt(un)}</div></div>` : ""}
+    ${groups.length || un ? `<div class="dif sum"><div class="line"><span class="t">${V.total}${ur(V.total)}</span>${amt(total)}</div></div>` : ""}
     ${groups.length ? `<div class="btns"><button type="button" class="primary" id="diffGo">Open Items to action</button></div>` : ""}`;
   const dlg = $("diffDlg");
   $("diffX").onclick = () => dlg.close();
