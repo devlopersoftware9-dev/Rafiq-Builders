@@ -77,7 +77,7 @@ button.chip:hover{border-color:var(--accent)}
 #pdfDlg{width:min(1200px,97vw)}
 #pdfPages{height:70vh;overflow:auto;border:1px solid var(--line);border-radius:8px;background:#8a93a0;padding:10px;display:grid;gap:10px;align-content:start}
 #pdfPages canvas{width:100%;display:block;background:#fff}
-.key{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
+span.key{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px;border:1px solid var(--line)}
 .dif{border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .dif summary,.dif .line{display:flex;gap:10px;align-items:baseline;padding:10px 12px;font-weight:500}
 .dif summary{cursor:pointer;list-style:none}
@@ -119,6 +119,31 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 .wrap{max-width:520px;white-space:normal}
 [hidden]{display:none!important}
 @media (max-width:640px){main{padding:12px}th,td{font-size:12.5px;padding:6px}}
+/* A reconciliation with both files read: files and checks at the side, figures and tables beside them */
+.side,.work{display:grid;gap:12px;align-content:start;min-width:0}
+details.card>summary{cursor:pointer;font-weight:600;font-size:15px}
+details.card>summary .tag{margin-left:6px}
+details.card>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+details.card:not([open]){padding-block:10px}
+.side .card{padding:12px 14px}.side .checks li{font-size:13px}
+.side .up{grid-template-columns:1fr;gap:10px}
+.side .drop{padding:10px 12px;gap:5px;border-width:1px}
+.side .drop h3{font-size:13.5px}.side .drop .small{overflow-wrap:anywhere}
+.side ol{margin:4px 0 0 18px;padding:0}
+@media (min-width:1100px){
+  main.split{max-width:1800px;padding:12px 18px 16px;gap:12px;grid-template-columns:290px minmax(0,1fr);align-items:start}
+  main.split>.bar,main.split>.msg{grid-column:1/-1}
+  main.split .side{overflow:auto}
+  main.split .chips{grid-template-columns:repeat(6,minmax(0,1fr))}
+  main.split .chip{padding:8px 11px}
+  main.split td .btns{flex-wrap:nowrap}main.split td button{padding:4px 10px;font-size:13px;white-space:nowrap}
+  body.per header.app{display:flex;align-items:center;gap:14px;padding:9px 18px}
+  body.per header.app .top{display:contents}
+  body.per header.app .top>span{order:3;margin-left:auto}
+  body.per header.app h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  body.per .crumbs{margin:0}
+}
+@media (max-width:640px){main.split .tabs{flex-wrap:nowrap;overflow-x:auto}main.split .tabs button{flex:none}}
 @media (prefers-reduced-motion: reduce){a.card{transition:none}a.card:hover{transform:none}}
 </style>
 <script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
@@ -200,7 +225,7 @@ function route() {
   if (h[0] === "period" && h[1]) return viewPeriod(h[1], h[2]);
   viewBanks();
 }
-function head(title, crumbs) { $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : `<span aria-current="page">${esc(c[0])}</span>`).join(""); document.title = title + " · Rafiq Builders"; }
+function head(title, crumbs) { $("view").className = ""; document.body.classList.toggle("per", crumbs.length > 3); $("hTitle").textContent = title; $("crumbs").innerHTML = crumbs.map(c => c[1] ? `<a href="${c[1]}">${esc(c[0])}</a>` : `<span aria-current="page">${esc(c[0])}</span>`).join(""); document.title = title + " · Rafiq Builders"; }
 function alertBox(t, kind) { const m = document.createElement("div"); m.className = "msg " + (kind || "info"); m.textContent = t; $("view").prepend(m); m.scrollIntoView({ block: "nearest" }); }
 
 /* ---------------- banks ---------------- */
@@ -613,9 +638,11 @@ function viewPeriod(pid, tab) {
         ${RES ? `<button type="button" id="mark">🖍 Marked statement</button><button type="button" id="markL">🖍 Marked ledger</button><button type="button" id="xl">⬇ Download Excel</button>` : ""}
         ${closed ? (later ? "" : `<button type="button" id="reopen">Reopen</button>`) : `${RES ? `<button type="button" class="primary" id="close" ${Math.abs(RES.unexplained) > 0.009 ? "disabled" : ""}>Close period</button>` : ""}<button type="button" class="danger" id="del">Delete</button>`}
       </div></div>
-    ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : uploadsHtml(p)}
-    ${checksHtml(p, a, prev)}
-    ${RES ? chipsHtml(p) + tabsHtml() + `<div id="tabBody"></div>` : ""}`;
+    ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : RES ? "" : uploadsHtml(p)}
+    ${RES ? `<div class="side">${checksHtml(p, a, prev)}${closed ? "" : sideCard("files", "Files", "", uploadsHtml(p)) + `<div id="upMsg"></div>` + sideCard("how", "How to finish this period", "", HOW)}</div>
+      <div class="work">${chipsHtml(p)}${tabsHtml()}<div id="tabBody"></div></div>` : checksHtml(p, a, prev)}`;
+  $("view").className = RES ? "split" : "";
+  document.querySelectorAll("[data-side]").forEach(d => d.firstElementChild.onclick = () => { SIDE[d.dataset.side] = !d.open; });
   if (!closed) wireUploads(p, a);
   if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("mark").onclick = () => markedStatement(p, a); $("markL").onclick = () => markedLedger(p, a); }
   if ($("close")) $("close").onclick = () => {
@@ -635,6 +662,24 @@ function redraw(pid) {
   window.scrollTo(0, y);
   const row = at > 0 && document.querySelectorAll("#tabBody tr")[at], c = row && row.querySelector(tag.toLowerCase()); if (c) c.focus({ preventScroll: true });
 }
+// Cards at the side fold. Until the user folds one, all but the last are open on a wide screen and folded on a small one.
+const SIDE = {}, WIDE = window.matchMedia("(min-width:1100px)");
+function sideCard(key, title, tag, body, open) {
+  const on = SIDE[key] != null ? SIDE[key] : open || (WIDE.matches && key !== "how");
+  return `<details class="card" data-side="${key}" ${on ? "open" : ""}><summary>${title}${tag}</summary>${body}</details>`;
+}
+const HOW = `<ol class="small">
+  <li>Check <b>Items to action</b> and <b>Possible matches</b>. Change the action or account head where needed.</li>
+  <li>Book the entries on the <b>JV booking</b> tab in the school system (Download Excel gives the sheet).</li>
+  <li>Export the ledger again and upload it in box 2. The booked items will match, and only timing items stay open.</li>
+  <li>Click <b>Close period</b>. The closing balances become the next opening, and open items are checked again next time.</li></ol>`;
+// On a wide screen the table and the side fill the window, so only they scroll and the page does not.
+function fit() {
+  const t = document.querySelector("#tabBody .tw"), side = document.querySelector("main.split .side");
+  [t, side].forEach(el => { if (el) el.style.maxHeight = WIDE.matches ? Math.max(320, window.innerHeight - el.getBoundingClientRect().top - window.scrollY - 17) + "px" : ""; });
+}
+window.addEventListener("resize", fit); window.addEventListener("load", fit);
+if (document.fonts) document.fonts.ready.then(fit);
 function uploadsHtml(p) {
   return `<div class="up">
     <div class="drop ${p.stmt ? "done" : ""}"><h3>1. Bank statement (PDF)</h3>
@@ -643,10 +688,10 @@ function uploadsHtml(p) {
     <div class="drop ${p.ledger ? "done" : ""}"><h3>2. Ledger from the school system (Excel)</h3>
       ${p.ledger ? `<div class="small">✓ ${esc(p.ledgerFile || "Ledger")} · ${p.ledger.lines.length} entries · upload ${p.ledgerUploads || 1}</div>` : `<div class="small muted">Export the bank account ledger for the same dates (Excel or CSV).</div>`}
       <label>${p.ledger ? "Upload the ledger again (after booking JVs)" : "Choose file"}<input type="file" id="fLed" accept=".xls,.xlsx,.csv"></label></div>
-  </div><div class="btns"><button type="button" id="reFd">📁 Read again from computer folder</button><span class="small muted">Use this after you refresh and save the GL Excel.</span></div><div id="upMsg"></div>`;
+  </div><div class="btns"><button type="button" id="reFd">📁 Read again from computer folder</button><span class="small muted">Use this after you refresh and save the GL Excel.</span></div>${RES ? "" : `<div id="upMsg"></div>`}`;
 }
 function wireUploads(p, a) {
-  const say = (t, k) => { $("upMsg").innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; };
+  const say = (t, k) => { $("upMsg").innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ""; $("upMsg").scrollIntoView({ block: "nearest" }); };
   $("reFd").onclick = () => fromFolder(a, p, $("upMsg"));
   $("fStmt").onchange = async e => {
     const f = e.target.files[0]; if (!f) return; say("Reading the statement…", "info");
@@ -686,8 +731,11 @@ function checksHtml(p, a, prev) {
     if (p.stmt && p.ledger.to > p.stmt.to) add("w", `The ledger has entries after the statement end date (${esc(D(p.ledger.to))}). Export the ledger up to ${esc(D(p.stmt.to))}.`);
   }
   if (p.glNote) add(false, esc(p.glNote));
-  if (RES) add(Math.abs(RES.unexplained) < 0.01, Math.abs(RES.unexplained) < 0.01 ? "Every rupee of difference is explained by the items below" : `${fmtS(RES.unexplained)} of the difference is not explained. Check that the statement and ledger cover the same dates.`);
-  return L.length ? `<div class="card"><h3>Checks</h3><ul class="checks">${L.join("")}</ul></div>` : "";
+  if (RES) add(Math.abs(RES.unexplained) < 0.01, Math.abs(RES.unexplained) < 0.01 ? "Every rupee of difference is explained by the open items" : `${fmtS(RES.unexplained)} of the difference is not explained. Check that the statement and ledger cover the same dates.`);
+  if (!L.length) return "";
+  const list = `<ul class="checks">${L.join("")}</ul>`, bad = L.filter(x => !x.startsWith('<li class="ok"')).length;
+  if (!RES) return `<div class="card"><h3>Checks</h3>${list}</div>`;
+  return sideCard("checks", "Checks", bad ? `<span class="tag warn">${bad} to look at</span>` : `<span class="tag good">All ${L.length} OK</span>`, list, bad > 0);
 }
 function chipsHtml(p) {
   const diff = R.r2(p.stmt.closing - p.ledger.closing);
@@ -784,17 +832,13 @@ function brsRows() {
     [Math.abs(RES.unexplained) > 0.009 ? "red" : "key", "Unexplained difference (should be 0)", RES.unexplained]
   ];
 }
-function drawTab(p, a) {
+function drawTab(p, a) { fillTab(p, a); fit(); }
+function fillTab(p, a) {
   const el = $("tabBody"), ro = p.status === "closed";
   if (TAB === "summary") {
     el.innerHTML = `<div class="tw"><table><thead><tr><th>Bank Reconciliation Statement</th><th class="n">Amount</th><th class="n">Entries</th></tr></thead><tbody>
       ${brsRows().map(r => r[0] === "sec" ? `<tr class="sec"><td colspan="3">${esc(r[1])}</td></tr>` : `<tr class="${r[0]}"><td>${esc(r[1])}</td><td class="n">${fmtS(R.r2(r[2]))}</td><td class="n">${r[3] != null ? r[3] : ""}</td></tr>`).join("")}
-      </tbody></table></div>
-      <div class="card small"><b>How to finish this period</b><ol style="margin:4px 0 0 18px;padding:0">
-        <li>Check <b>Items to action</b> and <b>Possible matches</b>. Change the action or account head where needed.</li>
-        <li>Book the entries on the <b>JV booking</b> tab in the school system (Download Excel gives the sheet).</li>
-        <li>Export the ledger again and upload it in box 2. The booked items will match, and only timing items stay open.</li>
-        <li>Click <b>Close period</b>. The closing balances become the next opening, and open items are checked again next time.</li></ol></div>`;
+      </tbody></table></div>`;
   } else if (TAB === "todo") {
     const rows = RES.open.slice().sort((x, y) => (x.side > y.side ? 1 : x.side < y.side ? -1 : x.date < y.date ? -1 : 1));
     el.innerHTML = `<div class="tw"><table><thead><tr><th>Side</th><th>Date</th><th>Details</th><th class="n">In</th><th class="n">Out</th><th>Type</th><th>Action</th><th>Account head (JV)</th></tr></thead><tbody>
