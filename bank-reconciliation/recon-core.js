@@ -434,6 +434,19 @@
     return out;
   }
 
+  // The same for the ledger. Items brought forward from earlier periods come last (bf: true).
+  function ledgerComments(res) {
+    const out = [];
+    res.L.forEach(l => {
+      if (l.synthetic) return;
+      const m = l.m && res.matches.find(x => x.id === l.m);
+      if (!m) out.push({ line: l, bf: !!l.bf, kind: "open", text: "NOT MATCHED: not in the bank statement. " + (l.action === "carry" ? "Carried to the next period." : "Reverse it in the ledger.") });
+      else if (m.type === "possible") { const b = res.B.find(x => x.id === m.bank[0]);
+        out.push({ line: l, bf: !!l.bf, kind: "possible", text: (m.confirmed ? "AMOUNT DIFFERS: " : "NOT MATCHED: maybe ") + "bank " + fmtDate(b.date) + " has " + money(b.amt) + ", difference " + money(Math.abs(m.diff)) + "." + (m.confirmed ? "" : " Please check.") }); }
+    });
+    return out;
+  }
+
   // Items that stay open when a period is closed: they are checked again in the next period.
   function carryForward(res) {
     return res.open.map(it => ({ side: it.side, date: it.date, dir: it.dir, amt: it.amt, text: it.text, doc: it.doc || "", narration: it.narration || "", head: it.head,
@@ -576,6 +589,6 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, ledgerComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);

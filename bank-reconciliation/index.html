@@ -118,7 +118,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 </style>
 <script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=7"></script>
+<script src="recon-core.js?v=8"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -302,8 +302,9 @@ function viewAccount(aid) {
 
 /* ---------------- file readers ---------------- */
 let pdfjsLib = null;
+async function loadPdfJs() { if (!pdfjsLib) { pdfjsLib = await import(PDFJS); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; } }
 async function readPdf(file) {
-  if (!pdfjsLib) { pdfjsLib = await import(PDFJS); pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER; }
+  await loadPdfJs();
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const items = [];
   for (let p = 1; p <= doc.numPages; p++) {
@@ -488,7 +489,7 @@ async function markedStatement(p, a) {
       if (!dlg.open) return;
       const blob = new Blob([r.bytes], { type: "application/pdf" });
       const n = k => todo.filter(t => t.kind === k).length;
-      show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the ledger: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched. Entries that are only in the ledger are not in the bank's PDF; see Items to action.</span></div>
+      show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the ledger: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched. Entries that are only in the ledger are not in the bank's PDF; see Marked ledger.</span></div>
         ${r.missing ? `<div class="msg warn">${r.missing} unmatched entr${r.missing === 1 ? "y was" : "ies were"} not found in the chosen PDF. Choose all the PDFs of this period together. <button type="button" id="pdfAgain">Choose PDFs</button></div>` : ""}
         ${todo.length ? "" : `<div class="msg good">Every statement entry is matched. Nothing to mark.</div>`}
         <div id="pdfPages" tabindex="0" role="region" aria-label="Marked bank statement"></div>`);
@@ -500,6 +501,58 @@ async function markedStatement(p, a) {
   };
   const kept = await IDB.get("pdf|" + p.id).catch(() => null);
   if (kept && kept.length) run(kept, false); else ask("");
+}
+async function markedLedger(p, a) {
+  const dlg = $("pdfDlg"), body = $("pdfBody"), todo = R.ledgerComments(RES), n = k => todo.filter(t => t.kind === k).length;
+  const show = html => { body.innerHTML = `<div class="bar"><h2 id="pdfTitle">Ledger with unmatched entries marked</h2><div class="btns" id="pdfBtns"><button type="button" id="pdfX">Close</button></div></div>` + html; $("pdfX").onclick = () => dlg.close(); if (!dlg.open) dlg.showModal(); };
+  dlg.onclose = () => { body.innerHTML = ""; };
+  show(`<div class="msg info">Making the ledger PDF…</div>`);
+  try {
+    await loadPdfLib(); await loadPdfJs();
+    const bytes = await ledgerPdf(p, a, todo); if (!dlg.open) return;
+    show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the bank: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched.</span></div>
+      ${todo.length ? "" : `<div class="msg good">Every ledger entry is matched. Nothing to mark.</div>`}
+      <div id="pdfPages" tabindex="0" role="region" aria-label="Marked ledger"></div>`);
+    drawPages(bytes, $("pdfPages")).catch(() => {});
+    const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; $("pdfBtns").prepend(b);
+    b.onclick = () => download(new Blob([bytes], { type: "application/pdf" }), (a.short || a.title).replace(/[^\w\- ]+/g, "") + " marked ledger " + p.stmt.from + " to " + p.stmt.to + ".pdf");
+  } catch (e) { show(`<div class="msg bad">${esc(e.message)}</div>`); }
+}
+// The ledger as a printable table (A4 landscape), unmatched lines coloured with a comment in the last column.
+async function ledgerPdf(p, a, todo) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib, doc = await PDFDocument.create(), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const W = 842, H = 595, X = 28, S = 7.5, LH = 9.5, INK = rgb(.09, .14, .23), GREY = rgb(.36, .4, .47), RED = rgb(.6, .08, .05), LINE = rgb(.84, .87, .9), COL = { open: rgb(1, .92, .52), possible: rgb(1, .8, .62) };
+  const C = [["#", 24], ["Date", 54], ["Doc #", 66], ["Details", 268], ["Debit (receipt)", 62, 1], ["Credit (payment)", 66, 1], ["Balance", 62, 1], ["Comment", 184]]; let cx = X; C.forEach(c => { c.x = cx; cx += c[1]; });
+  const clean = s => String(s == null ? "" : s).replace(/[·–—]/g, "-").replace(/\s+/g, " ").replace(/[^\x20-\x7e]/g, "?").trim(), right = cx;
+  const wrap = (s, w, f) => { const out = []; let cur = "";
+    clean(s).split(" ").forEach(x => { while (f.widthOfTextAtSize(x, S) > w) { let k = x.length - 1; while (k > 1 && f.widthOfTextAtSize(x.slice(0, k), S) > w) k--; if (cur) { out.push(cur); cur = ""; } out.push(x.slice(0, k)); x = x.slice(k); }
+      const t = cur ? cur + " " + x : x; if (cur && f.widthOfTextAtSize(t, S) > w) { out.push(cur); cur = x; } else cur = t; }); if (cur || !out.length) out.push(cur); return out; };
+  let pg, y;
+  const header = () => {
+    pg = doc.addPage([W, H]); y = H - 30;
+    pg.drawText(clean("Ledger: " + a.title), { x: X, y, size: 13, font: bold, color: INK }); y -= 14;
+    pg.drawText(clean((a.number ? "A/C " + a.number + "  |  " : "") + D(p.stmt.from) + " to " + D(p.stmt.to) + "  |  " + (p.ledgerFile || "")), { x: X, y, size: 8.5, font, color: GREY });
+    let lx = right - 250; [["open", "Not in the bank"], ["possible", "Amount differs, please check"]].forEach(([k, t]) => { pg.drawRectangle({ x: lx, y: y - 1, width: 9, height: 9, color: COL[k] }); pg.drawText(t, { x: lx + 13, y, size: 8, font, color: INK }); lx += 95; });
+    y -= 10; pg.drawRectangle({ x: X, y: y - 13, width: right - X, height: 16, color: INK });
+    C.forEach(c => { const w = bold.widthOfTextAtSize(c[0], S); pg.drawText(c[0], { x: c[2] ? c.x + c[1] - w - 5 : c.x + 4, y: y - 8, size: S, font: bold, color: rgb(1, 1, 1) }); }); y -= 13;
+  };
+  const row = (cells, o) => {
+    o = o || {}; const f = o.bold ? bold : font, txt = cells.map((s, i) => C[i][2] ? [clean(s)] : wrap(s, C[i][1] - 8, i === 7 || o.bold ? bold : font)), h = Math.max(...txt.map(t => t.length)) * LH + 5;
+    if (y - h < 32) header();
+    if (o.fill) pg.drawRectangle({ x: X, y: y - h, width: right - X, height: h, color: o.fill });
+    txt.forEach((t, i) => t.forEach((s, j) => { if (!s) return; const c = C[i], ff = i === 7 ? bold : f; pg.drawText(s, { x: c[2] ? c.x + c[1] - ff.widthOfTextAtSize(s, S) - 5 : c.x + 4, y: y - 10 - j * LH, size: S, font: ff, color: i === 7 ? RED : INK }); }));
+    y -= h; pg.drawLine({ start: { x: X, y }, end: { x: right, y }, thickness: .5, color: LINE });
+  };
+  const note = new Map(todo.map(t => [t.line.id, t])), GREYBG = rgb(.95, .96, .97);
+  const entry = (l, bal) => { const t = note.get(l.id); row([l.bf ? "" : l.n, D(l.date), l.doc, itText(l), l.dir === "in" ? fmt(l.amt) : "", l.dir === "out" ? fmt(l.amt) : "", bal, t ? t.text : ""], { fill: t && COL[t.kind] }); };
+  header(); row(["", D(RES.ledger.from), "", "Opening balance", "", "", fmtS(RES.ledger.opening), ""], { bold: true, fill: GREYBG });
+  const cur = RES.L.filter(l => !l.bf && !l.synthetic); let bal = RES.ledger.opening;
+  cur.forEach(l => { bal = isNaN(l.balance) || l.balance == null ? R.r2(bal + (l.dir === "in" ? l.amt : -l.amt)) : l.balance; entry(l, fmtS(bal)); });
+  const sum = d => fmt(cur.filter(l => l.dir === d).reduce((s, l) => s + l.amt, 0));
+  row(["", "", "", "Total and closing balance", sum("in"), sum("out"), fmtS(RES.ledger.closing), ""], { bold: true, fill: GREYBG });
+  const old = todo.filter(t => t.bf); if (old.length) { row(["", "", "", "Brought forward from earlier periods, still not matched", "", "", "", ""], { bold: true, fill: GREYBG }); old.forEach(t => entry(t.line, "")); }
+  const ps = doc.getPages(); ps.forEach((q, i) => { const s = "Page " + (i + 1) + " of " + ps.length; q.drawText(s, { x: right - font.widthOfTextAtSize(s, 8), y: 16, size: 8, font, color: GREY }); });
+  return doc.save();
 }
 // Colours each unmatched line and writes its comment in a new margin on the right.
 async function markPdf(files, bank, todo, p) {
@@ -552,14 +605,14 @@ function viewPeriod(pid, tab) {
   $("view").innerHTML = `
     <div class="bar"><div><h2>${esc(label)}</h2><div class="small muted">${esc(a.title)} · A/C ${esc(a.number || "not set")}</div></div>
       <div class="btns">
-        ${RES ? `<button type="button" id="mark">🖍 Marked statement</button><button type="button" id="xl">⬇ Download Excel</button>` : ""}
+        ${RES ? `<button type="button" id="mark">🖍 Marked statement</button><button type="button" id="markL">🖍 Marked ledger</button><button type="button" id="xl">⬇ Download Excel</button>` : ""}
         ${closed ? (later ? "" : `<button type="button" id="reopen">Reopen</button>`) : `${RES ? `<button type="button" class="primary" id="close" ${Math.abs(RES.unexplained) > 0.009 ? "disabled" : ""}>Close period</button>` : ""}<button type="button" class="danger" id="del">Delete</button>`}
       </div></div>
     ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : uploadsHtml(p)}
     ${checksHtml(p, a, prev)}
     ${RES ? chipsHtml(p) + tabsHtml() + `<div id="tabBody"></div>` : ""}`;
   if (!closed) wireUploads(p, a);
-  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("mark").onclick = () => markedStatement(p, a); }
+  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("mark").onclick = () => markedStatement(p, a); $("markL").onclick = () => markedLedger(p, a); }
   if ($("close")) $("close").onclick = () => {
     const n = RES.open.length;
     if (!confirm(`Close this period?\n\n${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
