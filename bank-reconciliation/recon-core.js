@@ -308,8 +308,9 @@
       if (hit) { if (isBank) link(g.items, [hit], "jv", { note: "Booked by " + (hit.doc || "JV") }); else link([], g.items.concat([hit]), "reversed", { note: "Reversed by " + (hit.doc || "JV") }); }
     });
     // ledger entry reversed one by one in the ledger (same amount, opposite direction)
-    L.filter(l => free(l) && l.dir === "in").forEach(l => {
-      const r = L.find(x => free(x) && x !== l && x.dir === "out" && Math.abs(x.amt - l.amt) < 0.009 && /JV|REVERS/i.test((x.doc || "") + " " + (x.narration || "") + " " + x.text) && days(l.date, x.date) >= 0 && days(l.date, x.date) <= 60);
+    L.filter(free).forEach(l => {
+      if (!free(l)) return;
+      const r = L.find(x => free(x) && x !== l && x.dir !== l.dir && Math.abs(x.amt - l.amt) < 0.009 && /JV|REVERS/i.test((x.doc || "") + " " + (x.narration || "") + " " + x.text) && days(l.date, x.date) >= 0 && days(l.date, x.date) <= 60);
       if (r) link([], [l, r], "reversed", { note: "Reversed by " + (r.doc || "JV") });
     });
 
@@ -589,6 +590,36 @@
     return rows.slice(0, hi + 1).concat(rows.slice(hi + 1).filter(hit));
   }
 
-  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, ledgerComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups };
+  /* ------------------------------------------------------------------ entries posted in another account's ledger */
+  // me, others: {id, open: [open items]}. An entry in one account's bank that is open there, and in another account's
+  // ledger where it is open too, was most likely posted to the wrong account.
+  // Returns [{bankAcc, ledgerAcc, bank: [items], ledger: [items], dir, amt, date (for the correcting JV), sure: "name" | "total" | "amount"}]; every item is used once.
+  function crossAccounts(me, others) {
+    const real = (x, side) => x.open.filter(i => i.side === side && !i.synthetic);
+    const pairs = []; others.forEach(o => pairs.push({ b: me, l: o }, { b: o, l: me }));
+    pairs.forEach(p => { p.B = real(p.b, "bank"); p.L = real(p.l, "ledger"); });
+    const used = new Set(), free = i => !used.has(i), out = [], same = (x, y) => Math.abs(x - y) < 0.009;
+    const total = a => r2(a.reduce((t, i) => t + i.amt, 0));
+    const take = (p, bs, ls, sure) => { bs.concat(ls).forEach(i => used.add(i)); out.push({ bankAcc: p.b.id, ledgerAcc: p.l.id, bank: bs, ledger: ls, dir: bs[0].dir, amt: total(bs), sure, date: bs.concat(ls).reduce((m, i) => i.date > m ? i.date : m, "") }); };
+    const oneToOne = (lo, hi, ok) => { const c = [];
+      pairs.forEach(p => p.B.forEach(b => { if (!free(b)) return; p.L.forEach(l => { if (!free(l) || b.dir !== l.dir || !same(b.amt, l.amt)) return;
+        const d = days(l.date, b.date); if (d >= lo && d <= hi) c.push({ p, b, l, d, s: nameScore(b.text, l) }); }); }));
+      ok(c).sort((x, y) => y.s - x.s || Math.abs(x.d) - Math.abs(y.d)).forEach(x => { if (free(x.b) && free(x.l)) take(x.p, [x.b], [x.l], x.s >= 0.5 ? "name" : "amount"); }); };
+    // 1) same amount and name
+    oneToOne(-5, 15, c => c.filter(x => x.s >= 0.5));
+    // 2) one ledger entry for a whole group in the bank (salaries or charges of a month), or a family's fees paid together
+    pairs.forEach(p => {
+      suggestGroups(p.B.filter(free), []).forEach(g => { if (g.items.length < 2) return; const t = total(g.items);
+        const l = p.L.find(x => free(x) && x.dir === g.items[0].dir && same(x.amt, t) && Math.abs(days(g.date, x.date)) <= 40); if (l) take(p, g.items, [l], "total"); });
+      p.B.filter(free).forEach(b => { if (!free(b)) return; const pool = p.L.filter(l => free(l) && l.dir === b.dir && l.amt < b.amt && days(l.date, b.date) >= -5 && days(l.date, b.date) <= 15 && nameScore(b.text, l) >= 0.5);
+        if (pool.length > 1 && pool.length < 7 && same(total(pool), b.amt)) take(p, [b], pool, "name"); });
+    });
+    // 3) same amount near the same date without a name: only when there is no second entry it could be
+    oneToOne(-3, 7, c => c.filter(x => c.filter(y => y.b === x.b).length === 1 && c.filter(y => y.l === x.l).length === 1));
+    const rank = { name: 0, total: 1, amount: 2 };
+    return out.sort((x, y) => rank[x.sure] - rank[y.sure] || (x.bank[0].date < y.bank[0].date ? -1 : 1));
+  }
+
+  const API = { r2, dmy, isoDate, num, days, fmtDate, parseUBL, finishStatement, parseLedger, bankName, ledgerName, nameScore, classify, reconcile, jvLines, datewise, breakdown, lineComments, ledgerComments, carryForward, glAll, glAccounts, parseGL, chainStatements, buildMonth, monthEnd, cutLedger, glRows, sig, gap, nameKey, suggestGroups, crossAccounts };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.Recon = API;
 })(typeof window !== "undefined" ? window : globalThis);

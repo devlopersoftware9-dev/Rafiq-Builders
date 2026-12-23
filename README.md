@@ -113,6 +113,8 @@ every difference, builds the BRS and a JV booking sheet, and downloads it all as
 - Click the Difference box to see what it is made of: groups that add up to it, each with its entries.
 - These open as windows that can stay open together: move by the title bar, resize at the corner, or use the bar at the
   bottom to open another one beside them. The page behind stays usable.
+- **Other accounts** compares the open entries with those of every other account saved in the browser, to find entries posted
+  in the wrong account, and shows the one JV that corrects both (`crossAccounts` in `recon-core.js`).
 - Every tab and window has **Print** (A4; "Save as PDF" in the print window) and **Excel**. Download Excel gives all tabs in one file.
 - Statement formats: UBL (more banks are added in `recon-core.js`).
 - Matching: same amount and date; same amount a few days apart; one bank entry for several fees
