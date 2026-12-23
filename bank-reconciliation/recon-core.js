@@ -305,17 +305,24 @@
       const tot = r2(g.items.reduce((s, x) => s + x.amt, 0)); if (g.items.length < 2) return;
       const sideDir = g.items[0].dir, isBank = g.items[0].side === "bank";
       const hit = L.find(l => free(l) && (isBank ? l.dir === sideDir : l.dir !== sideDir) && Math.abs(l.amt - tot) < 0.009 && Math.abs(days(g.date, l.date)) <= 40 && !g.items.includes(l));
+      if (hit && !isBank && !opts.oldContra) return; // a contra entry: the user confirms it, see below
       if (hit) { if (isBank) link(g.items, [hit], "jv", { note: "Booked by " + (hit.doc || "JV") }); else link([], g.items.concat([hit]), "reversed", { note: "Reversed by " + (hit.doc || "JV") }); }
     });
     // ledger entry reversed one by one in the ledger (same amount, opposite direction)
-    L.filter(free).forEach(l => {
+    // (periods closed before the user had to confirm these keep the result they were closed with)
+    if (opts.oldContra) L.filter(free).forEach(l => {
       if (!free(l)) return;
       const r = L.find(x => free(x) && x !== l && x.dir !== l.dir && Math.abs(x.amt - l.amt) < 0.009 && /JV|REVERS/i.test((x.doc || "") + " " + (x.narration || "") + " " + x.text) && days(l.date, x.date) >= 0 && days(l.date, x.date) <= 60);
       if (r) link([], [l, r], "reversed", { note: "Reversed by " + (r.doc || "JV") });
     });
 
+    if (!opts.oldContra) contraPairs(B.filter(b => free(b) && !b.synthetic), L.filter(l => free(l) && !l.synthetic), dec).forEach(c => {
+      if (c.bank.concat(c.ledger).every(free)) link(c.bank, c.ledger, "contra", { key: c.key, kind: c.kind, sure: c.sure, days: c.days, confirmed: (dec[c.key] || {}).possible === "yes" });
+    });
+
     // open items + decisions
-    const open = B.concat(L).filter(it => !it.m || (it.m && matches.find(m => m.id === it.m).type === "possible" && !matches.find(m => m.id === it.m).confirmed));
+    const asked = new Map(matches.filter(m => (m.type === "possible" || m.type === "contra") && !m.confirmed).map(m => [m.id, m.type]));
+    const open = B.concat(L).filter(it => !it.m || asked.has(it.m));
     const endDate = stmt.to || ledger.to;
     open.forEach(it => {
       const c = classify(it); it.cat = c.cat;
@@ -326,6 +333,7 @@
       if (it.side === "ledger") def = (it.dir === "out" || days(it.date, endDate) <= 3) ? "carry" : "reverse";
       if (it.synthetic === "diff") def = "jv";
       it.action = d.action || def;
+      if (asked.get(it.m) === "contra") { it.cat = "Contra entry to confirm"; it.action = "carry"; it.check = true; } // already corrected, so no JV is suggested
       it.gap = r2(gap(it));
     });
     const sumGap = open.reduce((s, x) => s + gap(x), 0);
@@ -337,6 +345,41 @@
       openingGap, unexplained, ledgerAfter, carry, bankClose: stmt.closing, ledgerClose: ledger.closing, stmt, ledger };
   }
   const nameKey = it => (it.side === "bank" ? bankName(it.text) : ledgerName(it).parent || it.text || "").toUpperCase().replace(/\s+/g, " ").trim();
+
+  /* ------------------------------------------------------------------ contra entries */
+  // Entries that cancel or correct each other. They are only suggested; the user confirms each one. Kinds:
+  //   ledger: a wrong ledger entry and the later JV that takes it out again (one entry, or all receipts of a day in one JV)
+  //   late:   a bank entry and the JV that brought it into this ledger afterwards, more days later than a normal match allows
+  //   bank:   a payment that the bank returned
+  // sure: "name" (same person or document), "moved" (the JV is with another bank account, or says reversed), "amount" (only the amount agrees)
+  function contraPairs(B, L, dec) {
+    const txt = x => ((x.doc || "") + " " + (x.text || "") + " " + (x.narration || "")).toUpperCase();
+    const isJv = l => /JV|REVERS|RECTIF|CONTRA/.test(txt(l)), HEADS = /SALAR|WAGES|SECURIT|LOAN|ADVANCE|CHARGES|TAX/;
+    const moved = l => /REVERS|RECTIF|CONTRA/.test(txt(l)) || (/\b(UBL|HBL|MCB|BOP|BOPT|ABL|BANK|MEEZAN|ALFALAH|AL-HABIB|MOBILINK)\b/.test(txt(l)) && !HEADS.test(txt(l)));
+    const words = s => new Set(String(s || "").toUpperCase().match(/[A-Z]{3,}/g) || []), COMMON = /^(MUHAMMAD|MOHAMMAD|MISS|THE|ROYAL|SCHOOL|BOYS|GIRLS|PRIMARY|PRE|HIGHER|SECONDARY|UBL|BANK|FROM|STUDENTS|RECEIVABLE|TUITION|FEE|FEES|SALARIES|WAGES|PAYABLE|TRANSFER|FUNDS|IBFT|RAAST|CASH|DEPOSITED)$/;
+    const same = (a, b) => { const A = [...words(a)].filter(w => !COMMON.test(w)), W = words(b); return A.filter(w => W.has(w)).length >= 2; };
+    const code = x => (String(x.text || "").match(/\b\d{5}(?=-)/) || [])[0];
+    const out = [], eq = (a, b) => Math.abs(a - b) < 0.009;
+    const add = (kind, bank, ledger, d, sure) => {
+      const key = "C|" + kind + "|" + bank.concat(ledger).map(sig).sort().join("&"), v = (dec[key] || {}).possible;
+      if (v !== "no") out.push({ kind, bank, ledger, days: d, sure, key, rank: v === "yes" ? 0 : sure === "name" ? 1 : sure === "moved" ? 2 : 3 });
+    };
+    const sureOf = (l, x, d) => (l.doc && l.doc === x.doc) || (code(l) && code(l) === code(x)) || same(l.text, x.text) ? "name" : moved(x) ? "moved"
+      : d <= 60 && HEADS.test(txt(l)) === HEADS.test(txt(x)) ? "amount" : "";
+    L.forEach(x => {
+      if (!isJv(x)) return;
+      L.forEach(l => { const d = days(l.date, x.date); if (l === x || l.dir === x.dir || !eq(l.amt, x.amt) || d < -3 || d > 92 || (isJv(l) && (d < 0 || (d === 0 && l.n > x.n)))) return;
+        const sure = sureOf(l, x, d); if (sure) add("ledger", [], [l, x], d, sure); });
+      B.forEach(b => { const d = days(b.date, x.date); if (b.dir !== x.dir || !eq(b.amt, x.amt) || d < 1 || d > 92) return;
+        const sure = nameScore(b.text, x) >= 0.5 ? "name" : moved(x) ? "moved" : ""; if (sure) add("late", [b], [x], d, sure); });
+    });
+    B.forEach(x => B.forEach(b => { const d = days(b.date, x.date); if (b === x || b.dir === x.dir || !eq(b.amt, x.amt) || d < 0 || d > 15 || (d === 0 && b.n > x.n)) return;
+      const says = /REVERS|RETURN|REJECT|REFUND/.test(txt(x)), name = same(bankName(b.text), bankName(x.text)); if (says || name) add("bank", [b, x], [], d, name ? "name" : "moved"); }));
+    const byDay = new Map(); L.forEach(l => { if (l.dir === "in") byDay.set(l.date, (byDay.get(l.date) || []).concat(l)); });
+    byDay.forEach((g, date) => { if (g.length < 2) return; const tot = r2(g.reduce((s, l) => s + l.amt, 0));
+      L.forEach(x => { const d = days(date, x.date); if (x.dir === "out" && isJv(x) && eq(x.amt, tot) && d >= -3 && d <= 40 && !HEADS.test(txt(x))) add("ledger", [], g.concat(x), d, moved(x) ? "moved" : "amount"); }); });
+    return out.sort((a, b) => a.rank - b.rank || Math.abs(a.days) - Math.abs(b.days));
+  }
 
   // Which open items go into one JV: staff salaries per month, bank charges per month, reversals per date; the rest one JV each.
   function suggestGroups(bankItems, ledgerItems) {
@@ -412,6 +455,7 @@
     res.open.filter(filter || (() => true)).forEach(it => {
       const label = it.synthetic === "opening" ? "Opening balance difference"
         : it.synthetic === "diff" ? "Same payment, different amount (confirmed)"
+        : it.check ? "Contra entries, not confirmed yet"
         : possible.has(it.m) ? "Possible matches with a different amount (not decided yet)"
         : WHY[it.side + "|" + it.dir] + (GENERIC.test(it.cat) ? "" : ": " + it.cat);
       if (!map.has(label)) map.set(label, { label, items: [], total: 0 });
@@ -422,6 +466,10 @@
   }
 
   /* ------------------------------------------------------------------ comments for the bank statement PDF */
+  function contraText(res, m, it) {
+    const o = res.B.concat(res.L).filter(x => x !== it && m[x.side].includes(x.id)), one = o.find(x => x.side !== it.side || x.dir !== it.dir) || o[0];
+    return "CONTRA ENTRY? " + (m.kind === "late" ? "Booked later: " : m.kind === "bank" ? "Returned by the bank: " : "Cancels with ") + (one.side === "bank" ? "bank " : "ledger ") + fmtDate(one.date) + " " + (one.doc ? one.doc + " " : "") + money(one.amt) + ". Not confirmed yet.";
+  }
   // One entry for every statement line that is not matched: {line, kind: "open" | "possible", text}
   function lineComments(res) {
     const find = id => res.L.find(x => x.id === id), out = [];
@@ -429,6 +477,7 @@
       if (b.synthetic || b.bf) return;
       const m = b.m && res.matches.find(x => x.id === b.m);
       if (!m) out.push({ line: b, kind: "open", text: "NOT MATCHED: not in the ledger. " + (/^(Receipt|Payment) not in /.test(b.cat) ? "" : b.cat + ". ") + (b.action === "carry" ? "Carried to the next period." : "Book a JV.") });
+      else if (b.check) out.push({ line: b, kind: "possible", text: contraText(res, m, b) });
       else if (m.type === "possible") { const l = find(m.ledger[0]);
         out.push({ line: b, kind: "possible", text: (m.confirmed ? "AMOUNT DIFFERS: " : "NOT MATCHED: maybe ") + "ledger " + fmtDate(l.date) + " " + (l.doc ? l.doc + " " : "") + "has " + money(l.amt) + ", difference " + money(Math.abs(m.diff)) + "." + (m.confirmed ? "" : " Please check.") }); }
     });
@@ -442,6 +491,7 @@
       if (l.synthetic) return;
       const m = l.m && res.matches.find(x => x.id === l.m);
       if (!m) out.push({ line: l, bf: !!l.bf, kind: "open", text: "NOT MATCHED: not in the bank statement. " + (l.action === "carry" ? "Carried to the next period." : "Reverse it in the ledger.") });
+      else if (l.check) out.push({ line: l, bf: !!l.bf, kind: "possible", text: contraText(res, m, l) });
       else if (m.type === "possible") { const b = res.B.find(x => x.id === m.bank[0]);
         out.push({ line: l, bf: !!l.bf, kind: "possible", text: (m.confirmed ? "AMOUNT DIFFERS: " : "NOT MATCHED: maybe ") + "bank " + fmtDate(b.date) + " has " + money(b.amt) + ", difference " + money(Math.abs(m.diff)) + "." + (m.confirmed ? "" : " Please check.") }); }
     });
@@ -623,6 +673,9 @@
       const ls = m.ledger.map(id => after.L.find(x => x.id === id)).filter(x => x && x !== y), bs = m.bank.map(id => after.B.find(x => x.id === id)).filter(x => x && x !== y);
       ls.forEach(x => told.add(x));
       if (m.type === "possible") return "Confirmed as the same payment: " + few(y.side === "bank" ? ls : bs);
+      if (m.type === "contra" && m.kind === "bank") return "Contra entry confirmed, returned by the bank: " + few(bs);
+      if (m.type === "contra" && m.kind === "late") return "Contra entry confirmed, " + (y.side === "bank" ? "booked later by " + few(ls) : "belongs to the bank entry " + few(bs));
+      if (m.type === "contra") return "Contra entry confirmed, cancels with " + few(ls.filter(x => x.dir !== y.dir).length ? ls.filter(x => x.dir !== y.dir) : ls);
       if (m.type === "reversed") return "Reversed in the ledger: " + few(ls.filter(x => x.dir !== y.dir).length ? ls.filter(x => x.dir !== y.dir) : ls);
       if (y.side === "ledger" && bs.length) return "Matched with the bank: " + few(bs);
       const edited = ls.find(x => was.has(x)); if (edited) return "Corrected in the ledger: " + (edited.doc ? edited.doc + " " : "") + edit(was.get(edited), edited);
