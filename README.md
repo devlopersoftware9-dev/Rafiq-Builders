@@ -111,6 +111,8 @@ every difference, builds the BRS and a JV booking sheet, and downloads it all as
   downloads it. The PDF is kept in the browser (IndexedDB); `lib/` holds pdf-lib (MIT) for writing it.
 - **Marked ledger** makes a PDF of the ledger (A4 table) with the same colours and comments.
 - Click the Difference box to see what it is made of: groups that add up to it, each with its entries.
+- These open as windows that can stay open together: move by the title bar, resize at the corner, or use the bar at the
+  bottom to open another one beside them. The page behind stays usable.
 - Statement formats: UBL (more banks are added in `recon-core.js`).
 - Matching: same amount and date; same amount a few days apart; one bank entry for several fees
   of one family (by parent name); one fee paid in two bank entries; JV totals booked later; and
