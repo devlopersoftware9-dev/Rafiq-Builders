@@ -626,6 +626,15 @@ function viewPeriod(pid, tab) {
   if ($("reopen")) $("reopen").onclick = () => { if (!confirm("Reopen this period to change it?")) return; p.status = "draft"; delete p.carryOut; save(); viewPeriod(p.id); };
   if ($("del")) $("del").onclick = () => { if (!confirm("Delete this reconciliation? The uploaded statement and ledger in it will be removed.")) return; DB.periods = DB.periods.filter(x => x !== p); save(); keepPdfs(p.id, null); go("#/account/" + a.id); };
 }
+// Draw again after a change without losing the place: page scroll, table scroll and the focused control.
+function redraw(pid) {
+  const y = window.scrollY, tops = [...document.querySelectorAll("#tabBody .tw")].map(t => [t.scrollTop, t.scrollLeft]), f = document.activeElement;
+  const at = f && f.closest("#tabBody") ? [...document.querySelectorAll("#tabBody tr")].indexOf(f.closest("tr")) : -1, tag = f ? f.tagName : "";
+  viewPeriod(pid);
+  document.querySelectorAll("#tabBody .tw").forEach((t, i) => { if (tops[i]) { t.scrollTop = tops[i][0]; t.scrollLeft = tops[i][1]; } });
+  window.scrollTo(0, y);
+  const row = at > 0 && document.querySelectorAll("#tabBody tr")[at], c = row && row.querySelector(tag.toLowerCase()); if (c) c.focus({ preventScroll: true });
+}
 function uploadsHtml(p) {
   return `<div class="up">
     <div class="drop ${p.stmt ? "done" : ""}"><h3>1. Bank statement (PDF)</h3>
@@ -795,7 +804,7 @@ function drawTab(p, a) {
         <td><select data-act="${esc(R.sig(it))}" ${ro ? "disabled" : ""}>${actOptions(it)}</select></td>
         <td><input data-head="${esc(R.sig(it))}" data-name="${esc(R.nameKey(it))}" value="${esc(it.head)}" ${ro || it.action === "carry" ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nothing to action. Everything matches.</td></tr>`}
       </tbody></table></div>`;
-    el.querySelectorAll("[data-act]").forEach(s => s.onchange = () => { (p.decisions[s.dataset.act] = p.decisions[s.dataset.act] || {}).action = s.value; save(); viewPeriod(p.id); });
+    el.querySelectorAll("[data-act]").forEach(s => s.onchange = () => { (p.decisions[s.dataset.act] = p.decisions[s.dataset.act] || {}).action = s.value; save(); redraw(p.id); });
     el.querySelectorAll("[data-head]").forEach(i => i.onchange = () => { const v = i.value.trim(); (p.decisions[i.dataset.head] = p.decisions[i.dataset.head] || {}).head = v;
       if (i.dataset.name) { a.heads = a.heads || {}; a.heads[i.dataset.name] = v; } save(); compute(p); });
   } else if (TAB === "possible") {
@@ -806,7 +815,7 @@ function drawTab(p, a) {
         return `<tr><td class="wrap"><b>${esc(D(bb.date))}</b> ${esc(bb.text)}</td><td class="n">${fmt(bb.amt)}</td><td class="wrap"><b>${esc(D(ll.date))}</b> ${esc(itText(ll))}</td><td class="n">${fmt(ll.amt)}</td><td class="n">${fmtS(m.diff)}</td>
         <td>${m.confirmed ? `<span class="tag good">Confirmed</span> ${ro ? "" : `<button type="button" data-pos="${esc(m.key)}" data-v="">Undo</button>`}` : ro ? `<span class="tag warn">Not decided</span>` : `<div class="btns"><button type="button" class="primary" data-pos="${esc(m.key)}" data-v="yes">Same payment</button><button type="button" data-pos="${esc(m.key)}" data-v="no">Not the same</button></div>`}</td></tr>`; }).join("") || `<tr><td colspan="6" class="muted">No possible matches.</td></tr>`}
       </tbody></table></div>`;
-    el.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { (p.decisions[b.dataset.pos] = p.decisions[b.dataset.pos] || {}).possible = b.dataset.v; save(); viewPeriod(p.id); });
+    el.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { (p.decisions[b.dataset.pos] = p.decisions[b.dataset.pos] || {}).possible = b.dataset.v; save(); redraw(p.id); });
   } else if (TAB === "jv") {
     const jv = R.jvLines(RES, a.ledgerHead || (BANKS.find(x => x.id === a.bank).name + " Bank A/C " + (a.number || "")));
     const dr = jv.reduce((s, j) => s + j.debit, 0), cr = jv.reduce((s, j) => s + j.credit, 0);

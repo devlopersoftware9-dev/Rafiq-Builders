@@ -191,6 +191,15 @@ function viewRec(id) {
   document.querySelectorAll("[data-go]").forEach(b => { b.onclick = () => { TAB = b.dataset.go; drawTab(r); $("tab").previousElementSibling.scrollIntoView({ block: "start" }); }; });
   $("xl").onclick = () => exportExcel(r, v); drawTab(r);
 }
+// Draw again after a change without losing the place: page scroll, table scroll and the focused control.
+function redraw(id) {
+  const y = window.scrollY, tops = [...document.querySelectorAll("#tab .tw")].map(t => [t.scrollTop, t.scrollLeft]), f = document.activeElement;
+  const at = f && f.closest("#tab") ? [...document.querySelectorAll("#tab tr")].indexOf(f.closest("tr")) : -1, tag = f ? f.tagName : "";
+  viewRec(id);
+  document.querySelectorAll("#tab .tw").forEach((t, i) => { if (tops[i]) { t.scrollTop = tops[i][0]; t.scrollLeft = tops[i][1]; } });
+  window.scrollTo(0, y);
+  const row = at > 0 && document.querySelectorAll("#tab tr")[at], c = row && row.querySelector(tag.toLowerCase()); if (c) c.focus({ preventScroll: true });
+}
 const line = l => `<td class="d">${esc(D(l.date))}</td><td>${esc(l.doc)}</td><td class="wrap">${esc(l.text)}</td>`;
 const HD = `<th>Date</th><th>Ref no.</th><th>Details</th>`;
 function drawTab(r) {
@@ -206,11 +215,11 @@ function drawTab(r) {
     const upd = () => { const s = (k, a) => [...PICK[k]].reduce((t, i) => t + V.eff(a[i]), 0), a = s("v", RES.openV), b = s("l", RES.openL); $("pM").disabled = !PICK.v.size || !PICK.l.size; $("pS").textContent = PICK.v.size || PICK.l.size ? `Vendor ${fmt(a)} · ours ${fmt(b)} · difference ${fmt(a - b)}` : ""; };
     PICK = { v: new Set(), l: new Set() };
     el.querySelectorAll("tr.pick").forEach(tr => { const c = tr.querySelector("input"); tr.onclick = e => { if (e.target !== c) c.checked = !c.checked; PICK[c.dataset.p][c.checked ? "add" : "delete"](+c.dataset.i); tr.classList.toggle("on", c.checked); upd(); }; });
-    $("pM").onclick = () => { r.manual.push({ v: [...PICK.v].map(i => RES.openV[i].sig), l: [...PICK.l].map(i => RES.openL[i].sig) }); save(); viewRec(r.id); };
+    $("pM").onclick = () => { r.manual.push({ v: [...PICK.v].map(i => RES.openV[i].sig), l: [...PICK.l].map(i => RES.openL[i].sig) }); save(); redraw(r.id); };
   } else if (TAB === "matched") {
     el.innerHTML = `<div class="tw"><table><thead><tr><th>How</th><th>Vendor's statement</th><th class="n">Amount</th><th>Our ledger</th><th class="n">Amount</th><th class="n">Difference</th><th></th></tr></thead><tbody>${RES.matches.map((m, i) => { const c = a => a.map(x => `<div><b>${esc(D(x.date))}</b> ${esc([x.doc, x.text].filter(Boolean).join(" · "))}</div>`).join(""), n = a => a.map(x => `<div>${fmt(V.eff(x))}</div>`).join("");
       return `<tr><td>${TYPES[m.type]}${m.note ? `<div class="small muted">${esc(m.note)}</div>` : ""}</td><td class="wrap">${c(m.v)}</td><td class="n">${n(m.v)}</td><td class="wrap">${c(m.l)}</td><td class="n">${n(m.l)}</td><td class="n">${m.diff ? fmt(m.diff) : ""}</td><td><button type="button" data-un="${i}">Undo</button></td></tr>`; }).join("") || `<tr><td colspan="7" class="muted">No matches.</td></tr>`}</tbody></table></div>`;
-    el.querySelectorAll("[data-un]").forEach(b => { b.onclick = () => { const m = RES.matches[+b.dataset.un]; if (m.type === "manual") { const s = m.v[0].sig; r.manual = r.manual.filter(x => !x.v.includes(s)); } else r.split.push(m.key); save(); viewRec(r.id); }; });
+    el.querySelectorAll("[data-un]").forEach(b => { b.onclick = () => { const m = RES.matches[+b.dataset.un]; if (m.type === "manual") { const s = m.v[0].sig; r.manual = r.manual.filter(x => !x.v.includes(s)); } else r.split.push(m.key); save(); redraw(r.id); }; });
   } else {
     const s = TAB === "vendor" ? RES.V : RES.L;
     el.innerHTML = `<div class="tw"><table><thead><tr>${HD}<th class="n">Invoice</th><th class="n">Payment</th><th class="n">We owe</th><th>Status</th></tr></thead><tbody><tr class="sec"><td colspan="5">Opening balance</td><td class="n">${fmt(s.opening)}</td><td></td></tr>${s.lines.map(x => `<tr>${line(x)}<td class="n">${x.dir === "inv" ? fmt(x.amt) : ""}</td><td class="n">${x.dir === "pay" ? fmt(x.amt) : ""}</td><td class="n">${fmt(x.balance)}</td><td>${x.m ? `<span class="tag good">Matched</span>` : `<span class="tag warn">Open</span>`}</td></tr>`).join("")}</tbody></table></div>`;
