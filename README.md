@@ -113,6 +113,9 @@ every difference, builds the BRS and a JV booking sheet, and downloads it all as
 - Click the Difference box to see what it is made of: groups that add up to it, each with its entries.
 - These open as windows that can stay open together: move by the title bar, resize at the corner, or use the bar at the
   bottom to open another one beside them. The page behind stays usable.
+- **Contra entries** lists an entry together with the entry that corrects it: a wrong ledger entry and the JV that takes it
+  out, a bank entry booked later by a JV, or a payment the bank returned. Each pair counts only after the user confirms it;
+  until then both stay open and no other JV is suggested for them. Periods closed earlier keep their result.
 - **Other accounts** compares the open entries with those of every other account saved in the browser, to find entries posted
   in the wrong account, and shows the one JV that corrects both (`crossAccounts` in `recon-core.js`).
 - **Corrections** keeps a record (`p.log`): each new ledger or statement for a period is compared with the one before it,

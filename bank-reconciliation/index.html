@@ -183,7 +183,7 @@ details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
 </style>
 <script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=10"></script>
+<script src="recon-core.js?v=11"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -641,7 +641,7 @@ async function markedStatement(p, a, again) {
       if (!w.open) return;
       const blob = new Blob([r.bytes], { type: "application/pdf" });
       const n = k => todo.filter(t => t.kind === k).length;
-      show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the ledger: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched. Entries that are only in the ledger are not in the bank's PDF; see Marked ledger.</span></div>
+      show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the ledger: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched. Entries that are only in the ledger are not in the bank's PDF; see Marked ledger.</span></div>
         ${r.missing ? `<div class="msg warn">${r.missing} unmatched entr${r.missing === 1 ? "y was" : "ies were"} not found in the chosen PDF. Choose all the PDFs of this period together. <button type="button" class="again">Choose PDFs</button></div>` : ""}
         ${todo.length ? "" : `<div class="msg good">Every statement entry is matched. Nothing to mark.</div>`}
         <div class="pages" tabindex="0" role="region" aria-label="Marked bank statement"></div>`);
@@ -663,7 +663,7 @@ async function markedLedger(p, a, again) {
   try {
     await loadPdfLib(); await loadPdfJs();
     const bytes = await ledgerPdf(p, a, todo); if (!w.open) return;
-    show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the bank: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Amount differs, please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched.</span></div>
+    show(`<div class="small"><span class="key" style="background:#ffe45c"></span>Not in the bank: <b>${n("open")}</b> &nbsp; <span class="key" style="background:#ffb77a"></span>Please check: <b>${n("possible")}</b> &nbsp; <span class="muted">Everything else is matched.</span></div>
       ${todo.length ? "" : `<div class="msg good">Every ledger entry is matched. Nothing to mark.</div>`}
       <div class="pages" tabindex="0" role="region" aria-label="Marked ledger"></div>`);
     w.sig = marks(todo); drawPages(bytes, body.querySelector(".pages")).catch(() => {});
@@ -685,7 +685,7 @@ async function ledgerPdf(p, a, todo) {
     pg = doc.addPage([W, H]); y = H - 30;
     pg.drawText(clean("Ledger: " + a.title), { x: X, y, size: 13, font: bold, color: INK }); y -= 14;
     pg.drawText(clean((a.number ? "A/C " + a.number + "  |  " : "") + D(p.stmt.from) + " to " + D(p.stmt.to) + "  |  " + (p.ledgerFile || "")), { x: X, y, size: 8.5, font, color: GREY });
-    let lx = right - 250; [["open", "Not in the bank"], ["possible", "Amount differs, please check"]].forEach(([k, t]) => { pg.drawRectangle({ x: lx, y: y - 1, width: 9, height: 9, color: COL[k] }); pg.drawText(t, { x: lx + 13, y, size: 8, font, color: INK }); lx += 95; });
+    let lx = right - 250; [["open", "Not in the bank"], ["possible", "Please check"]].forEach(([k, t]) => { pg.drawRectangle({ x: lx, y: y - 1, width: 9, height: 9, color: COL[k] }); pg.drawText(t, { x: lx + 13, y, size: 8, font, color: INK }); lx += 95; });
     y -= 10; pg.drawRectangle({ x: X, y: y - 13, width: right - X, height: 16, color: INK });
     C.forEach(c => { const w = bold.widthOfTextAtSize(c[0], S); pg.drawText(c[0], { x: c[2] ? c.x + c[1] - w - 5 : c.x + 4, y: y - 8, size: S, font: bold, color: rgb(1, 1, 1) }); }); y -= 13;
   };
@@ -741,21 +741,24 @@ async function markPdf(files, bank, todo, p) {
 let RES = null, TAB = "summary";
 /* ---------------- record of corrections ----------------
    p.log keeps what each new ledger or statement put right: [{at, who, type: "files" | "close" | "reopen", file, before, after, fixed, fresh, other}] */
-const resultOf = p => p.stmt && p.ledger ? R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: acct(p.accountId).heads }) : null;
+// Contra entries need the user's confirmation. Periods closed before that rule (no p.contra) keep the result they were closed with.
+const recon = p => R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: acct(p.accountId).heads, oldContra: p.status === "closed" && !p.contra });
+const resultOf = p => p.stmt && p.ledger ? recon(p) : null;
 const logEntry = (type, x) => Object.assign({ at: new Date().toISOString(), who: (A.session() || {}).name || "", type }, x);
-function logCorrections(p, was, file) {
+function logCorrections(p, was, file, key) { // key: the contra entry that was confirmed
   const now = was && resultOf(p); if (!now) return; // the first pair of files: nothing to compare with
   const c = R.corrections(was, now);
-  if (c.fixed.length || c.fresh.length || c.other.length || c.before.diff !== c.after.diff) (p.log = p.log || []).push(logEntry("files", Object.assign({ file }, c)));
+  if (c.fixed.length || c.fresh.length || c.other.length || c.before.diff !== c.after.diff) (p.log = p.log || []).push(logEntry("files", Object.assign({ file }, key ? { key } : {}, c)));
 }
 function logState(p, type) { (p.log = p.log || []).push(logEntry(type, { after: { bank: p.stmt.closing, ledger: p.ledger.closing, diff: R.r2(p.stmt.closing - p.ledger.closing), open: RES.open.length } })); }
+const contras = () => RES.matches.filter(m => m.type === "contra"), toConfirm = () => contras().filter(m => !m.confirmed).length;
 const fixedCount = p => (p.log || []).reduce((n, x) => n + (x.fixed || []).length, 0);
 const when = iso => { const d = new Date(iso); return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).replace(/ /g, "-") + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); };
 function showFixes(p) { drawFixes(p, win("fix", "What was corrected", "var(--good)")); }
 function drawFixes(p, w) {
   const log = p.log || [], files = log.filter(x => x.type === "files"), a = acct(p.accountId), at = w.body.scrollTop, seen = w.drawn === log.length + 1 ? [...w.body.querySelectorAll("details[open]")].map(d => d.dataset.g) : null;
-  const book = RES.open.filter(x => x.action !== "carry").length, done = !book && Math.abs(RES.unexplained) < 0.01, first = files[0] && files[0].before, diff = R.r2(p.stmt.closing - p.ledger.closing);
-  const state = done ? (RES.open.length ? `Tallied. Only ${RES.open.length} timing item${RES.open.length === 1 ? "" : "s"} remain${RES.open.length === 1 ? "s" : ""}, explained in full.` : "Tallied. Nothing is open.") : `Not tallied yet: ${book} item${book === 1 ? "" : "s"} still to book.`;
+  const book = RES.open.filter(x => x.action !== "carry").length, ask = toConfirm(), done = !book && !ask && Math.abs(RES.unexplained) < 0.01, first = files[0] && files[0].before, diff = R.r2(p.stmt.closing - p.ledger.closing);
+  const state = done ? (RES.open.length ? `Tallied. Only ${RES.open.length} timing item${RES.open.length === 1 ? "" : "s"} remain${RES.open.length === 1 ? "s" : ""}, explained in full.` : "Tallied. Nothing is open.") : `Not tallied yet: ${[book || !ask ? `${book} item${book === 1 ? "" : "s"} still to book` : "", ask ? `${ask} contra entr${ask === 1 ? "y" : "ies"} to confirm` : ""].filter(Boolean).join(", ")}.`;
   const io = x => x.dir === "in" ? "Received" : "Paid", side = x => x.side === "bank" ? "Bank" : "Ledger";
   const table = (rows, wrong) => `<div class="tw"><table><thead><tr><th>#</th><th>Side</th><th>Date</th><th>Entry</th><th class="n">Amount</th>${wrong ? "<th>What was wrong</th>" : ""}<th>${wrong === 1 ? "How it was corrected" : wrong ? "Note" : "Change"}</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td><span class="tag ${x.side === "bank" ? "b" : "l"}">${side(x)}</span></td><td class="d">${esc(D(x.date))}</td><td class="wrap">${esc(x.text)}${x.doc ? `<div class="small muted">${esc(x.doc)}</div>` : ""}</td><td class="n">${fmt(x.amt)}<div class="small muted">${io(x)}</div></td>${wrong ? `<td class="small">${esc(x.why)}${ur(x.why)}</td>` : ""}<td class="small">${esc(x.how)}</td></tr>`).join("")}</tbody></table></div>`;
   const part = (k, title, u, cls, rows, wrong, open) => rows.length ? `<details class="dif" data-g="${k}" ${(seen ? seen.includes(k) : open) ? "open" : ""}><summary><span class="t">${title} <span class="tag ${cls}">${rows.length}</span><span class="ur" lang="ur">${u}</span></span></summary>${table(rows, wrong)}</details>` : "";
@@ -764,7 +767,7 @@ function drawFixes(p, w) {
       : `<h3>${esc(when(x.at))} <span class="small muted" style="font-weight:400">${x.who ? esc(x.who) + " · " : ""}${esc(x.file || "")}</span></h3>
         <div class="small">Difference ${fmtS(x.before.diff)} → <b>${fmtS(x.after.diff)}</b> · open entries ${x.before.open} → <b>${x.after.open}</b></div>
         ${part(i + "f", "Corrected entries", "درست کی گئی انٹریاں", "good", x.fixed, 1, i === log.length - 1)}${part(i + "n", "New open entries", "نئی انٹریاں جو ابھی نہیں ملیں", "bad", x.fresh, 2, false)}${part(i + "o", "Other changes in the ledger", "لیجر میں دوسری تبدیلیاں", "", x.other, 0, false)}`).reverse().join("")
-      : `<div class="msg info">Nothing is recorded yet. When you upload a corrected ledger for this period, or read it again from the computer folder, the entries that were put right are listed here with the date.<span class="ur" lang="ur">جب آپ درست کیا ہوا لیجر دوبارہ اپ لوڈ کریں گے تو درست کی گئی انٹریاں یہاں محفوظ ہو جائیں گی۔</span></div>`}`;
+      : `<div class="msg info">Nothing is recorded yet. When you upload a corrected ledger for this period, read it again from the computer folder, or confirm a contra entry, the entries that were put right are listed here with the date.<span class="ur" lang="ur">جب آپ درست کیا ہوا لیجر دوبارہ اپ لوڈ کریں گے تو درست کی گئی انٹریاں یہاں محفوظ ہو جائیں گی۔</span></div>`}`;
   w.drawn = log.length + 1; // a new record opens by itself
    w.body.scrollTop = at; w.btns.innerHTML = files.length ? reportBtns : ""; if (!files.length) return;
   const line = (x, y) => [when(x.at), side(y), y.date ? { d: y.date } : "", y.text, y.doc, io(y), y.amt];
@@ -776,8 +779,7 @@ function drawFixes(p, w) {
   wireReport(w.btns, p, a, () => parts, () => "corrections");
 }
 function compute(p) {
-  const a = acct(p.accountId);
-  RES = p.stmt && p.ledger ? R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: a.heads }) : null;
+  RES = resultOf(p);
   if (RES) p.summary = { diff: R.r2(p.stmt.closing - p.ledger.closing), open: RES.open.length, unexplained: RES.unexplained, after: RES.ledgerAfter };
   crossCheck(p);
   return RES;
@@ -786,9 +788,9 @@ function compute(p) {
 let CROSS = { finds: [], checked: [], missing: [], by: new Map() };
 const XCACHE = new Map(), accName = a => { const b = BANKS.find(x => x.id === a.bank), n = a.short || a.title; return b && !n.toUpperCase().includes(b.name.toUpperCase()) ? b.name + " " + n : n; };
 function openOf(p) { // open items of a saved period; worked out again only when its files or decisions change
-  const a = acct(p.accountId), key = JSON.stringify([p.decisions, p.bf, p.ledgerUploads, p.stmt.from, p.stmt.to, p.stmt.closing, p.stmt.lines.length, p.ledger.closing, p.ledger.lines.length]), c = XCACHE.get(p.id);
+  const key = JSON.stringify([p.status, p.decisions, p.bf, p.ledgerUploads, p.stmt.from, p.stmt.to, p.stmt.closing, p.stmt.lines.length, p.ledger.closing, p.ledger.lines.length]), c = XCACHE.get(p.id);
   if (c && c.key === key) return c.open;
-  const open = R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: a.heads }).open; XCACHE.set(p.id, { key, open }); return open;
+  const open = recon(p).open.filter(x => !x.check); XCACHE.set(p.id, { key, open }); return open;
 }
 function crossCheck(p) {
   CROSS = { finds: [], checked: [], missing: [], by: new Map() }; if (!RES) return;
@@ -798,11 +800,12 @@ function crossCheck(p) {
     if (!last.length) return CROSS.missing.push(a);
     const seen = new Set(), open = []; last.slice().reverse().forEach(x => openOf(x).forEach(i => { const k = R.sig(i) + "|" + (i.n || ""); if (!seen.has(k)) { seen.add(k); open.push(i); } }));
     others.push({ id: a.id, open }); CROSS.checked.push({ a, from: all[0].stmt.from, to: all[all.length - 1].stmt.to }); });
-  CROSS.finds = R.crossAccounts({ id: p.accountId, open: RES.open }, others);
+  CROSS.finds = R.crossAccounts({ id: p.accountId, open: RES.open.filter(x => !x.check) }, others);
   CROSS.finds.forEach(f => (f.bankAcc === p.accountId ? f.bank : f.ledger).forEach(i => CROSS.by.set(i.id, f)));
 }
 const SURE = { name: ["Name and amount agree", "good"], total: ["Total agrees", "good"], amount: ["Only the amount agrees, please check", "warn"] };
 function xtag(it) { const f = CROSS.by.get(it.id); return f ? ` <button type="button" class="tag ${f.sure === "amount" ? "warn" : "info"} xgo">↔ ${f.sure === "amount" ? "Maybe in" : "In"} ${esc(accName(acct(it.side === "bank" ? f.ledgerAcc : f.bankAcc)))} ${it.side === "bank" ? "ledger" : "bank"}</button>` : ""; }
+document.addEventListener("click", e => { if (e.target.closest(".cgo")) { [...WINS.values()].forEach(w => { if (w.el.contains(e.target)) minWin(w); }); openTab("contra"); } });
 const crossJv = f => { const h = a => a.ledgerHead || accName(a) + (a.number ? " A/C " + a.number : ""), B = h(acct(f.bankAcc)), L = h(acct(f.ledgerAcc)); return f.dir === "in" ? [B, L] : [L, B]; }; // [debit, credit]
 document.addEventListener("click", e => { if (e.target.closest(".xgo")) { [...WINS.values()].forEach(w => { if (w.el.contains(e.target)) minWin(w); }); openTab("cross"); } });
 function viewPeriod(pid, tab) {
@@ -830,8 +833,9 @@ function viewPeriod(pid, tab) {
   if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("fixes").onclick = () => showFixes(p); $("mark").onclick = () => markedStatement(p, a); $("markL").onclick = () => markedLedger(p, a); }
   if ($("close")) $("close").onclick = () => {
     const n = RES.open.length;
-    if (!confirm(`Close this period?\n\n${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
-    p.status = "closed"; p.closedAt = new Date().toISOString(); p.carryOut = R.carryForward(RES); logState(p, "close"); save(); viewPeriod(p.id);
+    const ask = toConfirm();
+    if (!confirm(`Close this period?\n\n${ask ? `${ask} contra entr${ask === 1 ? "y is" : "ies are"} not confirmed yet.\n` : ""}${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
+    p.status = "closed"; p.contra = 1; p.closedAt = new Date().toISOString(); p.carryOut = R.carryForward(RES); logState(p, "close"); save(); viewPeriod(p.id);
   };
   if ($("reopen")) $("reopen").onclick = () => { if (!confirm("Reopen this period to change it?")) return; p.status = "draft"; delete p.carryOut; logState(p, "reopen"); save(); viewPeriod(p.id); };
   if ($("del")) $("del").onclick = () => { if (!confirm("Delete this reconciliation? The uploaded statement and ledger in it will be removed.")) return; DB.periods = DB.periods.filter(x => x !== p); save(); keepPdfs(p.id, null); go("#/account/" + a.id); };
@@ -852,7 +856,7 @@ function sideCard(key, title, tag, body, open) {
   return `<details class="card" data-side="${key}" ${on ? "open" : ""}><summary>${title}${tag}</summary>${body}</details>`;
 }
 const HOW = `<ol class="small">
-  <li>Check <b>Items to action</b> and <b>Possible matches</b>. Change the action or account head where needed.</li>
+  <li>Check <b>Items to action</b> and <b>Possible matches</b>, and confirm the <b>Contra entries</b>. Change the action or account head where needed.</li>
   <li>Book the entries on the <b>JV booking</b> tab in the school system (Download Excel gives the sheet).</li>
   <li>Export the ledger again and upload it in box 2. The booked items will match, and only timing items stay open.</li>
   <li>Click <b>Close period</b>. The closing balances become the next opening, and open items are checked again next time.</li></ol>`;
@@ -914,6 +918,7 @@ function checksHtml(p, a, prev) {
     if (p.stmt && p.ledger.to > p.stmt.to) add("w", `The ledger has entries after the statement end date (${esc(D(p.ledger.to))}). Export the ledger up to ${esc(D(p.stmt.to))}.`);
   }
   if (RES && CROSS.finds.length) add("w", `${CROSS.finds.length} entr${CROSS.finds.length === 1 ? "y" : "ies"} may be posted in another account. See the Other accounts tab`);
+  if (RES && contras().length) { const n = toConfirm(); add(n ? "w" : true, n ? `${n} contra entr${n === 1 ? "y" : "ies"} to confirm. <button type="button" class="tag warn cgo">See Contra entries</button>` : `All ${contras().length} contra entries are confirmed`); }
   if (p.glNote) add(false, esc(p.glNote));
   if (RES) add(Math.abs(RES.unexplained) < 0.01, Math.abs(RES.unexplained) < 0.01 ? "Every rupee of difference is explained by the open items" : `${fmtS(RES.unexplained)} of the difference is not explained. Check that the statement and ledger cover the same dates.`);
   if (!L.length) return "";
@@ -923,7 +928,7 @@ function checksHtml(p, a, prev) {
 }
 function chipsHtml(p) {
   const diff = R.r2(p.stmt.closing - p.ledger.closing);
-  const toBook = RES.open.filter(x => x.action !== "carry").length, carry = RES.carry.length;
+  const toBook = RES.open.filter(x => x.action !== "carry").length, carry = RES.carry.filter(x => !x.check).length;
   const chip = (key, cls, label, value, go) => `<button type="button" class="chip ${cls}" data-chip="${key}"><div class="l">${label}</div><div class="v">${value}</div><div class="go">${go} ›</div></button>`;
   return `<div class="chips">
     ${chip("bank", "", `Bank closing (${esc(D(p.stmt.to))})`, fmt(p.stmt.closing), "See statement")}
@@ -947,6 +952,7 @@ const UR = {
   "Receipt in the ledger, not in the bank": "لیجر میں وصولی درج ہے، لیکن بینک میں رقم نہیں آئی", "Payment in the ledger, not in the bank": "لیجر میں ادائیگی درج ہے، لیکن بینک سے رقم نہیں گئی",
   "Opening balance difference": "شروع کے بیلنس کا فرق", "Same payment, different amount (confirmed)": "ایک ہی انٹری ہے، لیکن رقم مختلف ہے (تصدیق شدہ)",
   "Possible matches with a different amount (not decided yet)": "ملتی جلتی انٹریاں، لیکن رقم مختلف ہے (ابھی فیصلہ نہیں ہوا)",
+  "Contra entries, not confirmed yet": "کونٹرا انٹریاں، ابھی تصدیق نہیں ہوئی", "Confirm the contra entry": "کونٹرا انٹری کی تصدیق کریں",
   "Staff salary": "عملے کی تنخواہ", "Bank charges": "بینک چارجز", "Bank profit": "بینک کا منافع", "Transfer between own accounts": "اپنے ہی اکاؤنٹس کے درمیان منتقلی",
   "Book JV in ledger": "لیجر میں جے وی درج کریں", "Reverse in ledger": "لیجر میں ریورس کریں", "Carry forward (timing)": "اگلے پیریڈ میں لے جائیں"
 };
@@ -964,14 +970,14 @@ function drawBreakdown(p, kind, w) {
   const V = {
     diff: { title: "What the difference is", total: "Difference (bank − ledger)", f: null },
     book: { title: "Items to book by JV", total: "Effect of all JVs on the ledger balance", f: x => x.action !== "carry" },
-    carry: { title: "Timing items carried forward", total: "Total of timing items", f: x => x.action === "carry" }
+    carry: { title: "Timing items carried forward", total: "Total of timing items", f: x => x.action === "carry" && !x.check }
   }[kind];
   const groups = R.breakdown(RES, V.f), un = kind === "diff" && Math.abs(RES.unexplained) > 0.009 ? RES.unexplained : 0;
   const total = R.r2(groups.reduce((s, g) => s + g.total, 0) + un);
   const amt = n => `<span class="a ${n < 0 ? "neg" : ""}">${n > 0 ? "+" : ""}${fmtS(n)}</span>`;
   const rows = g => g.items.map(it => `<tr><td class="d">${esc(D(it.date))}</td><td>${it.side === "bank" ? "Bank" : "Ledger"}</td>
     <td class="wrap">${esc(itText(it))}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}${xtag(it)}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
-    <td class="small">${ACT[it.action]}${ur(ACT[it.action])}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
+    <td class="small">${actName(it)}${ur(actName(it))}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
   w.el.querySelector("h2").textContent = V.title; w.el.setAttribute("aria-label", V.title);
   w.body.innerHTML = `${ur(V.title)}
     ${kind === "diff" ? `<div class="small muted">Bank ${fmtS(p.stmt.closing)} − ledger ${fmtS(p.ledger.closing)} = <b>${fmtS(R.r2(p.stmt.closing - p.ledger.closing))}</b></div>` : ""}
@@ -984,31 +990,31 @@ function drawBreakdown(p, kind, w) {
   const parts = () => [{ name: "Summary", title: V.title, ur: ur(V.title), note: kind === "diff" ? `Bank ${fmtS(p.stmt.closing)} − ledger ${fmtS(p.ledger.closing)} = ${fmtS(R.r2(p.stmt.closing - p.ledger.closing))}. A minus or ( ) makes the bank lower than the ledger.` : "",
       head: ["What it is", "Entries", "Effect"], urCol: 0, widths: [70, 12, 18], rows: groups.map(g => [g.label, g.items.length, g.total]).concat(un ? [["Not explained by any entry", "", un]] : [], [[BOLD, V.total, groups.reduce((n, g) => n + g.items.length, 0), total]]) }];
   const list = (g, i) => ({ title: g.label, ur: ur(g.label), note: "", fresh: !i, head: ["Date", "Side", "Details", "Doc #", "Action", "Effect"], widths: [13, 9, 56, 15, 22, 14],
-      rows: g.items.map(it => [it.date ? { d: it.date } : "", it.side === "bank" ? "Bank" : "Ledger", itText(it) + (it.bf ? " (brought forward)" : ""), it.doc || "", ACT[it.action], R.r2(R.gap(it))]).concat([[BOLD, "Total", "", "", "", "", g.total]]) });
+      rows: g.items.map(it => [it.date ? { d: it.date } : "", it.side === "bank" ? "Bank" : "Ledger", itText(it) + (it.bf ? " (brought forward)" : ""), it.doc || "", actName(it), R.r2(R.gap(it))]).concat([[BOLD, "Total", "", "", "", "", g.total]]) });
   const a = acct(p.accountId), what = () => ({ diff: "difference", book: "items to book", carry: "timing items" }[kind]);
   w.btns.innerHTML = reportBtns;
   w.btns.querySelector("[data-r=print]").onclick = () => printParts(parts().concat(groups.map(list)), p, a, fileBase(p, a, what()));
   w.btns.querySelector("[data-r=xl]").onclick = () => writeExcel(parts().concat({ name: "Entries", title: V.title + ": all entries", note: "", head: ["What it is", "Date", "Side", "Details", "Doc #", "Action", "Effect"], widths: [48, 13, 9, 70, 15, 24, 14],
-    rows: groups.flatMap(g => g.items.map(it => [g.label, it.date ? { d: it.date } : "", it.side === "bank" ? "Bank" : "Ledger", itText(it), it.doc || "", ACT[it.action], R.r2(R.gap(it))])).concat(un ? [["Not explained by any entry", "", "", "", "", "", un]] : [], [[BOLD, "Total", "", "", "", "", "", total]]) }), fileBase(p, a, what()));
+    rows: groups.flatMap(g => g.items.map(it => [g.label, it.date ? { d: it.date } : "", it.side === "bank" ? "Bank" : "Ledger", itText(it), it.doc || "", actName(it), R.r2(R.gap(it))])).concat(un ? [["Not explained by any entry", "", "", "", "", "", un]] : [], [[BOLD, "Total", "", "", "", "", "", total]]) }), fileBase(p, a, what()));
   const go2 = w.body.querySelector(".go2"); if (go2) go2.onclick = () => { minWin(w); openTab("todo"); };
   w.body.scrollTop = at;
 }
-const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["cross", "Other accounts"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
+const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["contra", "Contra entries"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["cross", "Other accounts"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
 function tabsHtml() {
-  const cnt = { cross: CROSS.finds.length, todo: RES.open.length, possible: RES.matches.filter(m => m.type === "possible").length, matched: RES.matches.filter(m => m.type !== "possible").length, bank: RES.stmt.lines.length, ledger: RES.ledger.lines.length };
+  const cnt = { contra: contras().length, cross: CROSS.finds.length, todo: RES.open.length, possible: RES.matches.filter(m => m.type === "possible").length, matched: RES.matches.filter(m => m.type !== "possible" && (m.type !== "contra" || m.confirmed)).length, bank: RES.stmt.lines.length, ledger: RES.ledger.lines.length };
   return `<div class="trow"><div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${t}${cnt[k] != null ? `<span class="cnt">${cnt[k]}</span>` : ""}</button>`).join("")}</div><div class="btns" id="tabRep">${reportBtns}</div></div>`;
 }
 function wireTabs(p, a) { document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x === b)); drawTab(p, a); });
-  wireReport($("tabRep"), p, a, () => reportParts(p, a).filter(t => t.key === TAB).map(t => TAB === "matched" ? Object.assign(t, { rows: t.rows.filter(x => x[0] !== "Possible match (not decided)") }) : t), // as on the tab: undecided ones have their own
+  wireReport($("tabRep"), p, a, () => reportParts(p, a).filter(t => t.key === TAB).map(t => TAB === "matched" ? Object.assign(t, { rows: t.rows.filter(x => !/\(not (decided|confirmed)\)$/.test(x[0])) }) : t), // as on the tab: undecided ones have their own
      () => TABS.find(t => t[0] === TAB)[1].replace(/[()]/g, "").toLowerCase()); }
 const byId = id => RES.B.find(x => x.id === id) || RES.L.find(x => x.id === id);
-const ACT = { jv: "Book JV in ledger", reverse: "Reverse in ledger", carry: "Carry forward (timing)" };
+const ACT = { jv: "Book JV in ledger", reverse: "Reverse in ledger", carry: "Carry forward (timing)" }, actName = it => it.check ? "Confirm the contra entry" : ACT[it.action];
 function actOptions(it) { const o = it.side === "bank" || it.synthetic === "diff" ? ["jv", "carry"] : ["reverse", "carry"]; return o.map(k => `<option value="${k}" ${it.action === k ? "selected" : ""}>${ACT[k]}</option>`).join(""); }
 function itText(it) { return it.side === "bank" ? it.text : [it.text, it.narration].filter(Boolean).join(" · "); }
 function brsRows() {
   const g = (f) => RES.open.filter(f).reduce((s, x) => s + x.gap, 0), c = f => RES.open.filter(f).length;
   const bIn = x => x.side === "bank" && x.dir === "in" && x.synthetic !== "opening", bOut = x => x.side === "bank" && x.dir === "out" && x.synthetic !== "opening", lIn = x => x.side === "ledger" && x.dir === "in", lOut = x => x.side === "ledger" && x.dir === "out";
-  const jv = f => x => f(x) && x.action !== "carry", cy = f => x => f(x) && x.action === "carry";
+  const jv = f => x => f(x) && x.action !== "carry", cy = f => x => f(x) && x.action === "carry" && !x.check;
   const op = x => x.synthetic === "opening";
   return [
     ["sec", "A. Balances"], ["", "Balance as per ledger on " + D(RES.stmt.to), RES.ledgerClose],
@@ -1023,11 +1029,16 @@ function brsRows() {
     ["", "Less: ledger receipts not yet in the bank", g(cy(lIn)), c(cy(lIn))],
     ["", "Add: ledger payments not yet cleared by the bank", g(cy(lOut)), c(cy(lOut))],
     ["", "Add / less: bank items to be entered later", g(cy(x => x.side === "bank")), c(cy(x => x.side === "bank"))],
-    ["key", "Adjusted balance (should equal the bank)", R.r2(RES.ledgerAfter + g(cy(() => true)))],
+  ].concat(toConfirm() ? [["", "Contra entries to confirm (they cancel each other)", g(x => x.check), c(x => x.check)]] : [], [
+    ["key", "Adjusted balance (should equal the bank)", R.r2(RES.ledgerAfter + g(x => x.action === "carry"))],
     ["", "Balance as per bank statement on " + D(RES.stmt.to), RES.bankClose],
     [Math.abs(RES.unexplained) > 0.009 ? "red" : "key", "Unexplained difference (should be 0)", RES.unexplained]
-  ];
+  ]);
 }
+const CONTRA = { ledger: ["Wrong ledger entry, corrected in the ledger", "لیجر کی غلط انٹری، لیجر میں ہی ٹھیک کر دی گئی"], late: ["Bank entry, booked later by a JV", "بینک کی انٹری، جو بعد میں جے وی سے درج ہوئی"], bank: ["Returned by the bank", "بینک نے رقم واپس کر دی"] };
+const CSURE = { name: ["Name agrees", "good"], moved: ["Correcting entry", "info"], amount: ["Only the amount agrees, please check", "warn"] };
+// [entries, the contra entry]
+const contraSides = m => { const bs = m.bank.map(byId), ls = m.ledger.map(byId), all = bs.concat(ls); return [all.slice(0, -1), all[all.length - 1]]; };
 function drawTab(p, a) { fillTab(p, a); fit(); }
 function fillTab(p, a) {
   const el = $("tabBody"), ro = p.status === "closed";
@@ -1041,7 +1052,7 @@ function fillTab(p, a) {
       ${rows.map(it => `<tr><td><span class="tag ${it.side === "bank" ? "b" : "l"}">${it.side === "bank" ? "Bank only" : "Ledger only"}</span>${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}</td>
         <td class="d">${esc(D(it.date))}</td><td class="wrap">${esc(itText(it))}${xtag(it)}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
         <td class="n">${it.dir === "in" ? fmt(it.amt) : ""}</td><td class="n">${it.dir === "out" ? fmt(it.amt) : ""}</td><td class="small">${esc(it.cat)}</td>
-        <td><select data-act="${esc(R.sig(it))}" ${ro ? "disabled" : ""}>${actOptions(it)}</select></td>
+        <td>${it.check ? `<button type="button" class="tag warn cgo">Contra entry: confirm</button>` : `<select data-act="${esc(R.sig(it))}" ${ro ? "disabled" : ""}>${actOptions(it)}</select>`}</td>
         <td><input data-head="${esc(R.sig(it))}" data-name="${esc(R.nameKey(it))}" value="${esc(it.head)}" ${ro || it.action === "carry" ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nothing to action. Everything matches.</td></tr>`}
       </tbody></table></div>`;
     el.querySelectorAll("[data-act]").forEach(s => s.onchange = () => { (p.decisions[s.dataset.act] = p.decisions[s.dataset.act] || {}).action = s.value; save(); redraw(p.id); });
@@ -1056,6 +1067,20 @@ function fillTab(p, a) {
         <td>${m.confirmed ? `<span class="tag good">Confirmed</span> ${ro ? "" : `<button type="button" data-pos="${esc(m.key)}" data-v="">Undo</button>`}` : ro ? `<span class="tag warn">Not decided</span>` : `<div class="btns"><button type="button" class="primary" data-pos="${esc(m.key)}" data-v="yes">Same payment</button><button type="button" data-pos="${esc(m.key)}" data-v="no">Not the same</button></div>`}</td></tr>`; }).join("") || `<tr><td colspan="8" class="muted">No possible matches.</td></tr>`}
       </tbody></table></div>`;
     el.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { (p.decisions[b.dataset.pos] = p.decisions[b.dataset.pos] || {}).possible = b.dataset.v; save(); redraw(p.id); });
+  } else if (TAB === "contra") {
+    const ms = contras().sort((x, y) => x.confirmed - y.confirmed), no = Object.keys(p.decisions).filter(k => k.startsWith("C|") && p.decisions[k].possible === "no").length;
+    const cell = (x, cls) => `<td class="d">${esc(D(x.date))}</td><td class="wrap small"><span class="tag ${x.side === "bank" ? "b" : "l"}">${x.side === "bank" ? "Bank" : "Ledger"}</span> ${esc(itText(x))}${x.bf ? ` <span class="tag info">Brought forward</span>` : ""}${x.doc ? `<div class="muted">${esc(x.doc)}</div>` : ""}</td><td class="n"><b>${fmt(x.amt)}</b><div class="small muted">${x.dir === "in" ? "received" : "paid"}</div></td>`;
+    el.innerHTML = `<p class="small muted" style="margin:0">An entry and the contra (correcting) entry for it. Confirm each pair if it is right. Until then it stays open and the reconciliation is not OK.
+      <span class="ur" lang="ur">غلط انٹری اور اسے ٹھیک کرنے والی انٹری۔ درست ہو تو تصدیق کریں، تب ہی ریکنسیلیشن میں اوکے ہو گی۔</span></p>
+      <div class="tw"><table class="grp"><thead><tr class="top"><th rowspan="2">What it is</th><th class="b" colspan="3">Entry</th><th class="l" colspan="3">Contra entry</th><th rowspan="2">Decision</th></tr><tr><th class="b">Date</th><th class="b">Details</th><th class="b n">Amount</th><th class="l">Date</th><th class="l">Details</th><th class="l n">Amount</th></tr></thead><tbody>
+      ${ms.map((m, i) => { const [xs, c] = contraSides(m), k = CONTRA[m.kind], n = xs.length;
+        return xs.map((x, j) => `<tr class="${i % 2 ? "alt" : ""}">${j ? "" : `<td class="small" rowspan="${n}">${k[0]}<span class="ur" lang="ur">${k[1]}</span><span class="tag ${CSURE[m.sure][1]}" style="white-space:normal;border-radius:8px">${CSURE[m.sure][0]}</span>${m.days ? `<div class="muted">${Math.abs(m.days)} day${Math.abs(m.days) === 1 ? "" : "s"} ${m.days > 0 ? "later" : "earlier"}</div>` : ""}</td>`}${cell(x)}${j ? "<td></td><td></td><td></td>" : cell(c)}${j ? "" : `<td rowspan="${n}">${m.confirmed ? `<span class="tag good">Confirmed</span> ${ro ? "" : `<button type="button" data-con="${esc(m.key)}" data-v="">Undo</button>`}` : ro ? `<span class="tag warn">Not confirmed</span>` : `<div class="btns"><button type="button" class="primary" data-con="${esc(m.key)}" data-v="yes">Contra entry, OK</button><button type="button" data-con="${esc(m.key)}" data-v="no">Not a contra</button></div>`}</td>`}</tr>`).join(""); }).join("") || `<tr><td colspan="8" class="muted">No contra entries found among the open entries.</td></tr>`}
+      </tbody></table></div>${no && !ro ? `<div class="small muted">${no} pair${no === 1 ? " was" : "s were"} marked "Not a contra". <button type="button" id="conAgain">Show ${no === 1 ? "it" : "them"} again</button></div>` : ""}`;
+    el.querySelectorAll("[data-con]").forEach(b => b.onclick = () => { const k = b.dataset.con, v = b.dataset.v, was = RES;
+      (p.decisions[k] = p.decisions[k] || {}).possible = v;
+      if (v === "yes") logCorrections(p, was, "Contra entry confirmed", k); else if (!v) p.log = (p.log || []).filter(x => x.key !== k);
+      save(); redraw(p.id); });
+    if ($("conAgain")) $("conAgain").onclick = () => { Object.keys(p.decisions).forEach(k => { if (k.startsWith("C|") && p.decisions[k].possible === "no") delete p.decisions[k]; }); save(); redraw(p.id); };
   } else if (TAB === "jv") {
     const jv = R.jvLines(RES, a.ledgerHead || (BANKS.find(x => x.id === a.bank).name + " Bank A/C " + (a.number || "")));
     const dr = jv.reduce((s, j) => s + j.debit, 0), cr = jv.reduce((s, j) => s + j.credit, 0);
@@ -1081,16 +1106,16 @@ function fillTab(p, a) {
         return Array.from({ length: n }, (_, k) => `<tr class="${i % 2 ? "alt" : ""}">${k ? "" : `<td class="small" rowspan="${n}"><b>${esc(accName(acct(f.bankAcc)))}</b>${here(f.bankAcc)}</td>`}${line(f, f.bank[k])}${k ? "" : `<td class="small" rowspan="${n}"><b>${esc(accName(acct(f.ledgerAcc)))}</b>${here(f.ledgerAcc)}</td>`}${line(f, f.ledger[k], "l")}${k ? "" : `<td class="n" rowspan="${n}"><b>${fmt(f.amt)}</b><div class="small muted">${f.dir === "in" ? "received" : "paid"}</div></td><td class="small" rowspan="${n}"><span class="tag ${SURE[f.sure][1]}" style="white-space:normal;border-radius:8px">${SURE[f.sure][0]}</span></td><td class="small" rowspan="${n}">Date: ${esc(D(f.date))}<br>Debit: ${esc(dr)}<br>Credit: ${esc(cr)}</td>`}</tr>`).join(""); }).join("") || `<tr><td colspan="9" class="muted">${CROSS.checked.length ? "Nothing found. No open entry of this account is open in another account." : "There is no other account with a reconciliation to check with."}</td></tr>`}
       </tbody></table></div>`;
   } else if (TAB === "matched") {
-    const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible" };
-    const ms = RES.matches.filter(m => m.type !== "possible" || m.confirmed);
+    const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible", contra: "Contra entry" };
+    const ms = RES.matches.filter(m => (m.type !== "possible" && m.type !== "contra") || m.confirmed);
     el.innerHTML = `<div class="tw"><table class="grp"><thead><tr class="top"><th rowspan="2">Match</th><th class="b" colspan="3">Bank statement</th><th class="l" colspan="3">Ledger</th></tr><tr><th class="b">Date</th><th class="b">Details</th><th class="b n">Amount</th><th class="l">Date</th><th class="l">Details</th><th class="l n">Amount</th></tr></thead><tbody>
       ${ms.map((m, i) => { const bs = m.bank.map(byId), ls = m.ledger.map(byId), n = Math.max(bs.length, ls.length);
         const cells = (x, neg) => x ? `<td class="d">${esc(D(x.date))}</td><td class="wrap small">${esc(itText(x))}</td><td class="n">${neg ? "(" + fmt(x.amt) + ")" : fmt(x.amt)}</td>` : `<td></td><td></td><td></td>`;
-        return Array.from({ length: n }, (_, k) => `<tr class="${i % 2 ? "alt" : ""}">${k ? "" : `<td class="small" rowspan="${n}"><span class="tag ${m.weak ? "warn" : m.type === "exact" ? "good" : "info"}">${T[m.type]}</span>${m.days ? `<div class="muted">${m.days > 0 ? m.days + " day(s) later in bank" : -m.days + " day(s) earlier in bank"}</div>` : ""}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ""}</td>`}${cells(bs[k])}${cells(ls[k], ls[k] && ls[k].dir === "out" && m.type === "reversed")}</tr>`).join(""); }).join("")}
+        return Array.from({ length: n }, (_, k) => `<tr class="${i % 2 ? "alt" : ""}">${k ? "" : `<td class="small" rowspan="${n}"><span class="tag ${m.weak ? "warn" : m.type === "exact" ? "good" : "info"}">${T[m.type]}</span>${m.days ? `<div class="muted">${m.days > 0 ? m.days + " day(s) later in bank" : -m.days + " day(s) earlier in bank"}</div>` : ""}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ""}</td>`}${cells(bs[k])}${cells(ls[k], ls[k] && ls[k].dir === "out" && (m.type === "reversed" || (m.type === "contra" && m.kind === "ledger")))}</tr>`).join(""); }).join("")}
       </tbody></table></div>`;
   } else if (TAB === "bank" || TAB === "ledger") {
     const isB = TAB === "bank", list = isB ? RES.B.filter(x => !x.bf && !x.synthetic) : RES.L.filter(x => !x.bf && !x.synthetic);
-    const st = x => { if (!x.m) return `<span class="tag bad">${isB ? "Bank only" : "Ledger only"}</span>`; const m = RES.matches.find(y => y.id === x.m); return m.type === "possible" && !m.confirmed ? `<span class="tag warn">Possible</span>` : `<span class="tag good">Matched</span>`; };
+    const st = x => { if (!x.m) return `<span class="tag bad">${isB ? "Bank only" : "Ledger only"}</span>`; const m = RES.matches.find(y => y.id === x.m); return x.check ? `<span class="tag warn">Contra?</span>` : m.type === "possible" && !m.confirmed ? `<span class="tag warn">Possible</span>` : `<span class="tag good">Matched</span>`; };
     el.innerHTML = `<div class="tw"><table><thead><tr><th>#</th><th>Date</th><th>${isB ? "Particulars" : "Details"}</th>${isB ? "<th>Inst. no.</th>" : "<th>Doc #</th>"}<th class="n">${isB ? "Debit (out)" : "Debit (receipt)"}</th><th class="n">${isB ? "Credit (in)" : "Credit (payment)"}</th><th class="n">Balance</th><th>Status</th></tr></thead><tbody>
       <tr><td></td><td class="d">${esc(D(isB ? RES.stmt.from : RES.ledger.from))}</td><td>Opening balance</td><td></td><td></td><td></td><td class="n">${fmt(isB ? RES.stmt.opening : RES.ledger.opening)}</td><td></td></tr>
       ${list.map(x => `<tr><td>${x.n}</td><td class="d">${esc(D(x.date))}</td><td class="wrap small">${esc(isB ? x.text : itText(x))}</td><td class="small">${esc(isB ? x.inst : x.doc)}</td><td class="n">${x.debit ? fmt(x.debit) : ""}</td><td class="n">${x.credit ? fmt(x.credit) : ""}</td><td class="n">${fmt(x.balance)}</td><td>${st(x)}</td></tr>`).join("")}
@@ -1114,7 +1139,7 @@ function writeExcel(parts, name) {
   });
   XLSX.writeFile(wb, name + ".xlsx");
 }
-function exportExcel(p, a) { writeExcel(reportParts(p, a).filter(t => t.key !== "possible" && (t.key !== "cross" || CROSS.finds.length)), fileBase(p, a, "reconciliation")); }
+function exportExcel(p, a) { writeExcel(reportParts(p, a).filter(t => t.key !== "possible" && (t.key !== "cross" || CROSS.finds.length) && (t.key !== "contra" || contras().length)), fileBase(p, a, "reconciliation")); }
 // Prints from a page of its own, so windows and buttons on the screen are never on the paper.
 function printParts(parts, p, a, name) {
   const cell = c => c == null || c === "" ? "" : c.d !== undefined ? esc(D(c.d)) : typeof c === "number" ? fmtS(R.r2(c)) : esc(c);
@@ -1171,29 +1196,31 @@ function wireReport(box, p, a, parts, what) {
 }
 function reportParts(p, a) {
   const dt = iso => iso ? { d: iso } : "", out = [];
-  const KEY = { "Summary (BRS)": "summary", "Items to action": "todo", "JV Booking": "jv", "Date-wise": "datewise", "Matched": "matched", "Possible matches": "possible", "Other accounts": "cross", "Bank Statement": "bank", "Ledger": "ledger" };
+  const KEY = { "Summary (BRS)": "summary", "Items to action": "todo", "JV Booking": "jv", "Date-wise": "datewise", "Matched": "matched", "Possible matches": "possible", "Contra entries": "contra", "Other accounts": "cross", "Bank Statement": "bank", "Ledger": "ledger" };
   const sheet = (name, title, note, head, rows, widths) => out.push({ key: KEY[name], name, title, note, head, rows, widths });
   const ttl = a.title + " · A/C " + (a.number || "") + " · " + D(p.stmt.from) + " to " + D(p.stmt.to);
   sheet("Summary (BRS)", "Bank Reconciliation Statement: " + a.title, ttl, ["Particulars", "Amount (PKR)", "Entries"],
     brsRows().map(r => r[0] === "sec" ? [SEC, r[1]] : (r[0] ? [BOLD] : []).concat([r[1], R.r2(r[2]), r[3] == null ? "" : r[3]])), [60, 18, 10]);
   sheet("Items to action", "Items to action", "Book JV = enter in the ledger · Reverse = remove from the ledger · Carry forward = timing item, checked again next period", ["Side", "Date", "Details", "Doc #", "In", "Out", "Type", "Action", "Account head"],
-    RES.open.map(it => [it.side === "bank" ? "Bank only" : "Ledger only", dt(it.date), itText(it), it.doc || "", it.dir === "in" ? it.amt : "", it.dir === "out" ? it.amt : "", it.cat, ACT[it.action], it.head]), [12, 13, 70, 14, 12, 12, 26, 22, 40]);
+    RES.open.map(it => [it.side === "bank" ? "Bank only" : "Ledger only", dt(it.date), itText(it), it.doc || "", it.dir === "in" ? it.amt : "", it.dir === "out" ? it.amt : "", it.cat, actName(it), it.head]), [12, 13, 70, 14, 12, 12, 26, 22, 40]);
   const jv = R.jvLines(RES, a.ledgerHead || ("Bank A/C " + (a.number || "")));
   sheet("JV Booking", "JV Booking Sheet", "Debit on the bank head raises the ledger bank balance. Enter the system JV number in the last column.", ["JV #", "Date", "Account head", "Narration", "Debit", "Credit", "System JV #"],
     jv.map(j => [j.jv, dt(j.date), j.head, j.narration, j.debit || "", j.credit || "", CROSS.by.has(j.ref) ? "See Other accounts" : ""]).concat([[BOLD, "Total", "", "", "", R.r2(jv.reduce((s, j) => s + j.debit, 0)), R.r2(jv.reduce((s, j) => s + j.credit, 0))]]), [12, 13, 40, 70, 14, 14, 14]);
   sheet("Date-wise", "Date-wise comparison", "Running difference = bank balance − ledger balance at the end of the day", ["Date", "Bank in", "Ledger receipts", "Receipts diff.", "Bank out", "Ledger payments", "Payments diff.", "Day's diff.", "Running diff.", "Bank balance"],
     R.datewise(RES).map(g => [dt(g.date), g.bIn, g.lIn, g.inDiff, g.bOut, g.lOut, g.outDiff, g.net, g.cum, g.bal == null ? "" : g.bal]), [13, 13, 14, 13, 13, 14, 13, 12, 13, 14]);
-  const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible match" };
+  const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible match", contra: "Contra entry" };
   const mrows = [];
   RES.matches.forEach(m => { const bs = m.bank.map(byId), ls = m.ledger.map(byId), n = Math.max(bs.length, ls.length);
-    for (let i = 0; i < n; i++) { const b = bs[i], l = ls[i]; mrows.push([i ? "" : T[m.type] + (m.type === "possible" ? (m.confirmed ? " (confirmed)" : " (not decided)") : ""), b ? dt(b.date) : "", b ? b.text : "", b ? b.amt : "", l ? dt(l.date) : "", l ? itText(l) : "", l ? l.doc : "", l ? l.amt : "", i ? "" : (m.note || "")]); } });
+    for (let i = 0; i < n; i++) { const b = bs[i], l = ls[i]; mrows.push([i ? "" : T[m.type] + (m.type === "possible" ? (m.confirmed ? " (confirmed)" : " (not decided)") : m.type === "contra" ? (m.confirmed ? " (confirmed)" : " (not confirmed)") : ""), b ? dt(b.date) : "", b ? b.text : "", b ? b.amt : "", l ? dt(l.date) : "", l ? itText(l) : "", l ? l.doc : "", l ? l.amt : "", i ? "" : (m.note || "")]); } });
   sheet("Matched", "Matched entries", "", ["Match", "Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Note"], mrows, [18, 13, 60, 13, 13, 60, 14, 13, 30]);
   sheet("Possible matches", "Possible matches", "Same name and close amount, but not the same amount.", ["Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Difference", "Decision"],
     RES.matches.filter(m => m.type === "possible").map(m => { const b = byId(m.bank[0]), l = byId(m.ledger[0]); return [dt(b.date), b.text, b.amt, dt(l.date), itText(l), l.doc || "", l.amt, m.diff, m.confirmed ? "Same payment" : "Not decided"]; }), [13, 44, 13, 13, 50, 14, 13, 12, 14]);
+  sheet("Contra entries", "Contra entries", "An entry and the contra (correcting) entry for it. Each pair counts only after it is confirmed.", ["What it is", "Side", "Date", "Details", "Doc #", "Received", "Paid", "Match", "Decision"],
+    contras().flatMap(m => { const [xs, c] = contraSides(m); return xs.concat(c).map((x, i) => [i ? "" : CONTRA[m.kind][0], x.side === "bank" ? "Bank" : "Ledger", dt(x.date), itText(x), x.doc || "", x.dir === "in" ? x.amt : "", x.dir === "out" ? x.amt : "", i ? "" : CSURE[m.sure][0], i ? "" : m.confirmed ? "Confirmed" : "Not confirmed"]); }), [30, 9, 13, 50, 14, 13, 13, 20, 14]);
   sheet("Other accounts", "Entries posted in another account", "Book one JV for each. It corrects both accounts, so leave these entries out of the JV booking sheets of the two accounts.", ["Bank account", "Bank date", "Bank particulars", "Ledger account", "Ledger date", "Ledger details", "Doc #", "Amount", "Received / paid", "Match", "JV date", "JV debit", "JV credit"],
     CROSS.finds.flatMap(f => { const [dr, cr] = crossJv(f); return Array.from({ length: Math.max(f.bank.length, f.ledger.length) }, (_, k) => { const b = f.bank[k], l = f.ledger[k], first = v => k ? "" : v;
       return [first(accName(acct(f.bankAcc))), b ? dt(b.date) : "", b ? b.text : "", first(accName(acct(f.ledgerAcc))), l ? dt(l.date) : "", l ? itText(l) : "", l ? l.doc : "", first(f.amt), first(f.dir === "in" ? "Received" : "Paid"), first(SURE[f.sure][0]), k ? "" : dt(f.date), first(dr), first(cr)]; }); }), [18, 13, 44, 18, 13, 44, 13, 12, 12, 24, 13, 28, 28]);
-  const stat = x => { if (!x.m) return x.side === "bank" ? "Bank only" : "Ledger only"; const m = RES.matches.find(y => y.id === x.m); return m.type === "possible" && !m.confirmed ? "Possible" : "Matched"; };
+  const stat = x => { if (!x.m) return x.side === "bank" ? "Bank only" : "Ledger only"; const m = RES.matches.find(y => y.id === x.m); return x.check ? "Contra, to confirm" : m.type === "possible" && !m.confirmed ? "Possible" : "Matched"; };
   sheet("Bank Statement", "Bank statement: " + a.title, ttl, ["#", "Date", "Particulars", "Inst. no.", "Debit (out)", "Credit (in)", "Balance", "Status"],
     [["", dt(RES.stmt.from), "Opening balance", "", "", "", RES.stmt.opening, ""]].concat(RES.B.filter(x => !x.bf && !x.synthetic).map(x => [x.n, dt(x.date), x.text, x.inst, x.debit || "", x.credit || "", x.balance, stat(x)])), [6, 13, 70, 12, 13, 13, 14, 12]);
   sheet("Ledger", "Ledger: " + (p.ledgerFile || ""), "Debit = receipt (into the bank), Credit = payment", ["#", "Date", "Details", "Doc #", "Debit (receipt)", "Credit (payment)", "Balance", "Status"],
