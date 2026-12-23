@@ -162,9 +162,9 @@ details[data-side=checks]{--c:var(--good)}details[data-side=checks]:has(.wa){--c
 details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
 .side ol{margin:4px 0 0 18px;padding:0}
 @media (min-width:1100px){
-  main.split{max-width:1800px;padding:12px 18px 16px;gap:12px;grid-template-columns:290px minmax(0,1fr);align-items:start}
+  main.split{max-width:1800px;padding:12px 18px 16px;gap:12px;grid-template-columns:minmax(0,1fr) 290px;align-items:start}
   main.split>.bar,main.split>.msg{grid-column:1/-1}
-  main.split .side{overflow:auto}
+  main.split .side{overflow:auto;order:1}
   main.split .chips{grid-template-columns:repeat(6,minmax(0,1fr))}
   main.split .chip{padding:8px 11px}
   main.split td .btns{flex-wrap:nowrap}main.split td button{padding:4px 10px;font-size:13px;white-space:nowrap}
