@@ -9,12 +9,12 @@
 <style>
 :root{
   --ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--accent:var(--brand,#534AB7);--accent-ink:#fff;
-  --good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;--info:#1d4ed8;--info-bg:#e8efff;
+  --good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;--info:#1d4ed8;--info-bg:#e8efff;--bk:#1d4ed8;--lg:#0f766e;--tm:#7c3aed;
   --display:"Fraunces",Georgia,serif;--body:"IBM Plex Sans","Segoe UI",Arial,sans-serif;color-scheme:light}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;
-  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;color-scheme:dark}}
+  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;--bk:#8ab4ff;--lg:#4fd1c0;--tm:#c4a1ff;color-scheme:dark}}
 :root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;
-  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;color-scheme:dark}
+  --good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#3a1a17;--info:#8ab4ff;--info-bg:#16233d;--bk:#8ab4ff;--lg:#4fd1c0;--tm:#c4a1ff;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body)}
@@ -58,15 +58,29 @@ a.card:hover{border-color:var(--accent);transform:translateY(-2px)}
 .tw{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:auto;max-height:70vh}
 table{border-collapse:collapse;width:100%}
 th,td{padding:7px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
-th{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:var(--card);position:sticky;top:0;z-index:1}
+thead{position:sticky;top:0;z-index:1}
+th{--c:var(--accent);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink);background:color-mix(in srgb,var(--c) 14%,var(--card))}
+/* Grid lines, striped rows; blue is the bank side and green the ledger side everywhere */
+.tw th+th,.tw td+td{border-left:1px solid var(--line)}
+.tw table:where(:not(.grp)) tbody tr:where(:nth-child(even)) td,.tw .alt td{background:color-mix(in srgb,var(--accent) 4%,var(--card))}
+.tw tbody tr:hover td{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+th.b{--c:var(--bk)}th.l{--c:var(--lg)}
+tr.top th{text-align:center;font-size:12px;background:color-mix(in srgb,var(--c) 24%,var(--card))}
+.tag.b{background:color-mix(in srgb,var(--bk) 14%,var(--card));color:var(--bk);border-color:transparent}
+.tag.l{background:color-mix(in srgb,var(--lg) 14%,var(--card));color:var(--lg);border-color:transparent}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+th.n{white-space:normal}
 td.d{white-space:nowrap}
 tr.tot td{font-weight:600;border-top:2px solid var(--line)}
-tr.sec td{background:var(--paper);font-weight:600}
-tr.red td{background:var(--bad-bg)}
-tr.key td{font-weight:700}
+.tw table tbody tr.sec td{background:color-mix(in srgb,var(--accent) 12%,var(--card));font-weight:600}
+.tw table tbody tr.red td{background:var(--bad-bg)}
+.tw table tbody tr.key td{font-weight:700;background:var(--good-bg)}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .chip{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.chip[data-chip]{--c:var(--accent);border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 7%,var(--card))}
+.chip[data-chip=bank]{--c:var(--bk)}.chip[data-chip=ledger]{--c:var(--lg)}.chip[data-chip=carry]{--c:var(--tm)}
+.chip.good[data-chip]{--c:var(--good)}.chip.bad[data-chip]{--c:var(--bad)}.chip.warn[data-chip]{--c:var(--warn)}
+.chip[data-chip] .v,.chip[data-chip] .go{color:color-mix(in srgb,var(--c) 75%,var(--ink))}
 .chip .v{font:600 18px/1.2 var(--body);font-variant-numeric:tabular-nums}
 .chip .l{font-size:12px;color:var(--muted)}
 .chip.good .v{color:var(--good)}.chip.bad .v{color:var(--bad)}.chip.warn .v{color:var(--warn)}
@@ -120,7 +134,9 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 [hidden]{display:none!important}
 @media (max-width:640px){main{padding:12px}th,td{font-size:12.5px;padding:6px}}
 /* A reconciliation with both files read: files and checks at the side, figures and tables beside them */
-.side,.work{display:grid;gap:12px;align-content:start;min-width:0}
+.split,.side,.work,#tabBody{grid-template-columns:minmax(0,1fr);min-width:0}
+.side,.work{display:grid;gap:12px;align-content:start}
+.tw .tag{white-space:nowrap}
 details.card>summary{cursor:pointer;font-weight:600;font-size:15px}
 details.card>summary .tag{margin-left:6px}
 details.card>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
@@ -129,6 +145,9 @@ details.card:not([open]){padding-block:10px}
 .side .up{grid-template-columns:1fr;gap:10px}
 .side .drop{padding:10px 12px;gap:5px;border-width:1px}
 .side .drop h3{font-size:13.5px}.side .drop .small{overflow-wrap:anywhere}
+details[data-side]{--c:var(--accent);border-top:3px solid var(--c)}
+details[data-side=checks]{--c:var(--good)}details[data-side=checks]:has(.wa){--c:var(--warn)}details[data-side=checks]:has(.no){--c:var(--bad)}
+details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
 .side ol{margin:4px 0 0 18px;padding:0}
 @media (min-width:1100px){
   main.split{max-width:1800px;padding:12px 18px 16px;gap:12px;grid-template-columns:290px minmax(0,1fr);align-items:start}
@@ -842,7 +861,7 @@ function fillTab(p, a) {
   } else if (TAB === "todo") {
     const rows = RES.open.slice().sort((x, y) => (x.side > y.side ? 1 : x.side < y.side ? -1 : x.date < y.date ? -1 : 1));
     el.innerHTML = `<div class="tw"><table><thead><tr><th>Side</th><th>Date</th><th>Details</th><th class="n">In</th><th class="n">Out</th><th>Type</th><th>Action</th><th>Account head (JV)</th></tr></thead><tbody>
-      ${rows.map(it => `<tr><td>${it.side === "bank" ? "Bank only" : "Ledger only"}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}</td>
+      ${rows.map(it => `<tr><td><span class="tag ${it.side === "bank" ? "b" : "l"}">${it.side === "bank" ? "Bank only" : "Ledger only"}</span>${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}</td>
         <td class="d">${esc(D(it.date))}</td><td class="wrap">${esc(itText(it))}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
         <td class="n">${it.dir === "in" ? fmt(it.amt) : ""}</td><td class="n">${it.dir === "out" ? fmt(it.amt) : ""}</td><td class="small">${esc(it.cat)}</td>
         <td><select data-act="${esc(R.sig(it))}" ${ro ? "disabled" : ""}>${actOptions(it)}</select></td>
@@ -854,10 +873,10 @@ function fillTab(p, a) {
   } else if (TAB === "possible") {
     const ms = RES.matches.filter(m => m.type === "possible");
     el.innerHTML = `<p class="small muted" style="margin:0">Same name and close amount, but not the same amount. Confirm if it is the same payment; the difference then becomes an item to book.</p>
-      <div class="tw"><table><thead><tr><th>Bank</th><th class="n">Bank amount</th><th>Ledger</th><th class="n">Ledger amount</th><th class="n">Difference</th><th>Decision</th></tr></thead><tbody>
+      <div class="tw"><table><thead><tr class="top"><th class="b" colspan="3">Bank statement</th><th class="l" colspan="3">Ledger</th><th colspan="2">Result</th></tr><tr><th class="b">Date</th><th class="b">Details</th><th class="b n">Amount</th><th class="l">Date</th><th class="l">Details</th><th class="l n">Amount</th><th class="n">Difference</th><th>Decision</th></tr></thead><tbody>
       ${ms.map(m => { const bb = byId(m.bank[0]), ll = byId(m.ledger[0]);
-        return `<tr><td class="wrap"><b>${esc(D(bb.date))}</b> ${esc(bb.text)}</td><td class="n">${fmt(bb.amt)}</td><td class="wrap"><b>${esc(D(ll.date))}</b> ${esc(itText(ll))}</td><td class="n">${fmt(ll.amt)}</td><td class="n">${fmtS(m.diff)}</td>
-        <td>${m.confirmed ? `<span class="tag good">Confirmed</span> ${ro ? "" : `<button type="button" data-pos="${esc(m.key)}" data-v="">Undo</button>`}` : ro ? `<span class="tag warn">Not decided</span>` : `<div class="btns"><button type="button" class="primary" data-pos="${esc(m.key)}" data-v="yes">Same payment</button><button type="button" data-pos="${esc(m.key)}" data-v="no">Not the same</button></div>`}</td></tr>`; }).join("") || `<tr><td colspan="6" class="muted">No possible matches.</td></tr>`}
+        return `<tr><td class="d">${esc(D(bb.date))}</td><td class="wrap">${esc(bb.text)}</td><td class="n"><b>${fmt(bb.amt)}</b></td><td class="d">${esc(D(ll.date))}</td><td class="wrap">${esc(ll.text)}${ll.narration ? `<div class="small muted">${esc(ll.narration)}</div>` : ""}</td><td class="n"><b>${fmt(ll.amt)}</b></td><td class="n"><span class="tag ${m.diff < 0 ? "bad" : "warn"}">${fmtS(m.diff)}</span></td>
+        <td>${m.confirmed ? `<span class="tag good">Confirmed</span> ${ro ? "" : `<button type="button" data-pos="${esc(m.key)}" data-v="">Undo</button>`}` : ro ? `<span class="tag warn">Not decided</span>` : `<div class="btns"><button type="button" class="primary" data-pos="${esc(m.key)}" data-v="yes">Same payment</button><button type="button" data-pos="${esc(m.key)}" data-v="no">Not the same</button></div>`}</td></tr>`; }).join("") || `<tr><td colspan="8" class="muted">No possible matches.</td></tr>`}
       </tbody></table></div>`;
     el.querySelectorAll("[data-pos]").forEach(b => b.onclick = () => { (p.decisions[b.dataset.pos] = p.decisions[b.dataset.pos] || {}).possible = b.dataset.v; save(); redraw(p.id); });
   } else if (TAB === "jv") {
@@ -870,18 +889,17 @@ function fillTab(p, a) {
   } else if (TAB === "datewise") {
     const dw = R.datewise(RES);
     el.innerHTML = `<p class="small muted" style="margin:0">Totals for each day from both sides. Red rows have a difference that day. Running difference = bank balance − ledger balance at the end of the day.</p>
-      <div class="tw"><table><thead><tr><th>Date</th><th class="n">Bank in</th><th class="n">Ledger receipts</th><th class="n">Receipts diff.</th><th class="n">Bank out</th><th class="n">Ledger payments</th><th class="n">Payments diff.</th><th class="n">Day's diff.</th><th class="n">Running diff.</th><th class="n">Bank balance</th></tr></thead><tbody>
+      <div class="tw"><table><thead><tr><th>Date</th><th class="b n">Bank in</th><th class="l n">Ledger receipts</th><th class="n">Receipts diff.</th><th class="b n">Bank out</th><th class="l n">Ledger payments</th><th class="n">Payments diff.</th><th class="n">Day's diff.</th><th class="n">Running diff.</th><th class="b n">Bank balance</th></tr></thead><tbody>
       <tr><td>Opening</td><td colspan="7"></td><td class="n">${fmtS(R.r2(RES.stmt.opening - RES.ledger.opening))}</td><td class="n">${fmt(RES.stmt.opening)}</td></tr>
       ${dw.map(g => `<tr class="${Math.abs(g.net) > 0.009 ? "red" : ""}"><td class="d">${esc(D(g.date))}</td><td class="n">${fmt(g.bIn)}</td><td class="n">${fmt(g.lIn)}</td><td class="n">${fmtS(g.inDiff)}</td><td class="n">${fmt(g.bOut)}</td><td class="n">${fmt(g.lOut)}</td><td class="n">${fmtS(g.outDiff)}</td><td class="n">${fmtS(g.net)}</td><td class="n">${fmtS(g.cum)}</td><td class="n">${g.bal != null ? fmt(g.bal) : ""}</td></tr>`).join("")}
       </tbody></table></div>`;
   } else if (TAB === "matched") {
     const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible" };
     const ms = RES.matches.filter(m => m.type !== "possible" || m.confirmed);
-    el.innerHTML = `<div class="tw"><table><thead><tr><th>Match</th><th>Bank</th><th class="n">Bank amount</th><th>Ledger</th><th class="n">Ledger amount</th></tr></thead><tbody>
-      ${ms.map(m => { const bs = m.bank.map(byId), ls = m.ledger.map(byId);
-        return `<tr><td class="small"><span class="tag ${m.weak ? "warn" : m.type === "exact" ? "good" : "info"}">${T[m.type]}</span>${m.days ? `<div class="muted">${m.days > 0 ? m.days + " day(s) later in bank" : -m.days + " day(s) earlier in bank"}</div>` : ""}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ""}</td>
-        <td class="wrap small">${bs.map(x => `<div><b>${esc(D(x.date))}</b> ${esc(x.text)}</div>`).join("")}</td><td class="n">${bs.map(x => `<div>${fmt(x.amt)}</div>`).join("")}</td>
-        <td class="wrap small">${ls.map(x => `<div><b>${esc(D(x.date))}</b> ${esc(itText(x))}</div>`).join("")}</td><td class="n">${ls.map(x => `<div>${x.dir === "out" && m.type === "reversed" ? "(" + fmt(x.amt) + ")" : fmt(x.amt)}</div>`).join("")}</td></tr>`; }).join("")}
+    el.innerHTML = `<div class="tw"><table class="grp"><thead><tr class="top"><th rowspan="2">Match</th><th class="b" colspan="3">Bank statement</th><th class="l" colspan="3">Ledger</th></tr><tr><th class="b">Date</th><th class="b">Details</th><th class="b n">Amount</th><th class="l">Date</th><th class="l">Details</th><th class="l n">Amount</th></tr></thead><tbody>
+      ${ms.map((m, i) => { const bs = m.bank.map(byId), ls = m.ledger.map(byId), n = Math.max(bs.length, ls.length);
+        const cells = (x, neg) => x ? `<td class="d">${esc(D(x.date))}</td><td class="wrap small">${esc(itText(x))}</td><td class="n">${neg ? "(" + fmt(x.amt) + ")" : fmt(x.amt)}</td>` : `<td></td><td></td><td></td>`;
+        return Array.from({ length: n }, (_, k) => `<tr class="${i % 2 ? "alt" : ""}">${k ? "" : `<td class="small" rowspan="${n}"><span class="tag ${m.weak ? "warn" : m.type === "exact" ? "good" : "info"}">${T[m.type]}</span>${m.days ? `<div class="muted">${m.days > 0 ? m.days + " day(s) later in bank" : -m.days + " day(s) earlier in bank"}</div>` : ""}${m.note ? `<div class="muted">${esc(m.note)}</div>` : ""}</td>`}${cells(bs[k])}${cells(ls[k], ls[k] && ls[k].dir === "out" && m.type === "reversed")}</tr>`).join(""); }).join("")}
       </tbody></table></div>`;
   } else if (TAB === "bank" || TAB === "ledger") {
     const isB = TAB === "bank", list = isB ? RES.B.filter(x => !x.bf && !x.synthetic) : RES.L.filter(x => !x.bf && !x.synthetic);
