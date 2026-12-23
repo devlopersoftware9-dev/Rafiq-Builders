@@ -51,6 +51,7 @@ a.card:hover{border-color:var(--accent);transform:translateY(-2px)}
 .tag.good{background:var(--good-bg);color:var(--good);border-color:transparent}
 .tag.warn{background:var(--warn-bg);color:var(--warn);border-color:transparent}
 .tag.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
+.xgo{cursor:pointer}
 .tag.info{background:var(--info-bg);color:var(--info);border-color:transparent}
 .soon{border-style:dashed;opacity:.85}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
@@ -176,13 +177,13 @@ details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
   body.per header.app h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   body.per .crumbs{margin:0}
 }
-@media (min-width:1100px) and (max-width:1500px){#tabRep span{display:none}}
+@media (min-width:1100px) and (max-width:1500px){#tabRep span{display:none}main.split .tabs button{padding:7px 6px;font-size:13px}}
 @media (max-width:640px){main.split .tabs{flex-wrap:nowrap;overflow-x:auto}main.split .tabs button{flex:none}}
 @media (prefers-reduced-motion: reduce){a.card{transition:none}a.card:hover{transform:none}}
 </style>
 <script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=8"></script>
+<script src="recon-core.js?v=9"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -739,8 +740,32 @@ function compute(p) {
   const a = acct(p.accountId);
   RES = p.stmt && p.ledger ? R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: a.heads }) : null;
   if (RES) p.summary = { diff: R.r2(p.stmt.closing - p.ledger.closing), open: RES.open.length, unexplained: RES.unexplained, after: RES.ledgerAfter };
+  crossCheck(p);
   return RES;
 }
+// Looks for this account's open entries among the open entries of all other accounts, and the other way round.
+let CROSS = { finds: [], checked: [], missing: [], by: new Map() };
+const XCACHE = new Map(), accName = a => { const b = BANKS.find(x => x.id === a.bank), n = a.short || a.title; return b && !n.toUpperCase().includes(b.name.toUpperCase()) ? b.name + " " + n : n; };
+function openOf(p) { // open items of a saved period; worked out again only when its files or decisions change
+  const a = acct(p.accountId), key = JSON.stringify([p.decisions, p.bf, p.ledgerUploads, p.stmt.from, p.stmt.to, p.stmt.closing, p.stmt.lines.length, p.ledger.closing, p.ledger.lines.length]), c = XCACHE.get(p.id);
+  if (c && c.key === key) return c.open;
+  const open = R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: a.heads }).open; XCACHE.set(p.id, { key, open }); return open;
+}
+function crossCheck(p) {
+  CROSS = { finds: [], checked: [], missing: [], by: new Map() }; if (!RES) return;
+  const others = [];
+  DB.accounts.forEach(a => { if (a.id === p.accountId) return;
+    const all = periodsOf(a.id).filter(x => x.stmt && x.ledger), last = all.filter(x => !all.some(y => y.prevId === x.id)); // later periods already hold what is still open from earlier ones
+    if (!last.length) return CROSS.missing.push(a);
+    const seen = new Set(), open = []; last.slice().reverse().forEach(x => openOf(x).forEach(i => { const k = R.sig(i) + "|" + (i.n || ""); if (!seen.has(k)) { seen.add(k); open.push(i); } }));
+    others.push({ id: a.id, open }); CROSS.checked.push({ a, from: all[0].stmt.from, to: all[all.length - 1].stmt.to }); });
+  CROSS.finds = R.crossAccounts({ id: p.accountId, open: RES.open }, others);
+  CROSS.finds.forEach(f => (f.bankAcc === p.accountId ? f.bank : f.ledger).forEach(i => CROSS.by.set(i.id, f)));
+}
+const SURE = { name: ["Name and amount agree", "good"], total: ["Total agrees", "good"], amount: ["Only the amount agrees, please check", "warn"] };
+function xtag(it) { const f = CROSS.by.get(it.id); return f ? ` <button type="button" class="tag ${f.sure === "amount" ? "warn" : "info"} xgo">↔ ${f.sure === "amount" ? "Maybe in" : "In"} ${esc(accName(acct(it.side === "bank" ? f.ledgerAcc : f.bankAcc)))} ${it.side === "bank" ? "ledger" : "bank"}</button>` : ""; }
+const crossJv = f => { const h = a => a.ledgerHead || accName(a) + (a.number ? " A/C " + a.number : ""), B = h(acct(f.bankAcc)), L = h(acct(f.ledgerAcc)); return f.dir === "in" ? [B, L] : [L, B]; }; // [debit, credit]
+document.addEventListener("click", e => { if (e.target.closest(".xgo")) { [...WINS.values()].forEach(w => { if (w.el.contains(e.target)) minWin(w); }); openTab("cross"); } });
 function viewPeriod(pid, tab) {
   const p = period(pid); if (!p) return viewBanks();
   const a = acct(p.accountId), b = BANKS.find(x => x.id === a.bank);
@@ -849,6 +874,7 @@ function checksHtml(p, a, prev) {
     else if (p.stmt) add(Math.abs(p.stmt.opening - p.ledger.opening) < 0.01 ? true : "w", `Opening: bank ${fmt(p.stmt.opening)}, ledger ${fmt(p.ledger.opening)}${Math.abs(p.stmt.opening - p.ledger.opening) < 0.01 ? " (same)" : " (difference " + fmtS(R.r2(p.stmt.opening - p.ledger.opening)) + ", listed as an item to book)"}`);
     if (p.stmt && p.ledger.to > p.stmt.to) add("w", `The ledger has entries after the statement end date (${esc(D(p.ledger.to))}). Export the ledger up to ${esc(D(p.stmt.to))}.`);
   }
+  if (RES && CROSS.finds.length) add("w", `${CROSS.finds.length} entr${CROSS.finds.length === 1 ? "y" : "ies"} may be posted in another account. See the Other accounts tab`);
   if (p.glNote) add(false, esc(p.glNote));
   if (RES) add(Math.abs(RES.unexplained) < 0.01, Math.abs(RES.unexplained) < 0.01 ? "Every rupee of difference is explained by the open items" : `${fmtS(RES.unexplained)} of the difference is not explained. Check that the statement and ledger cover the same dates.`);
   if (!L.length) return "";
@@ -905,7 +931,7 @@ function drawBreakdown(p, kind, w) {
   const total = R.r2(groups.reduce((s, g) => s + g.total, 0) + un);
   const amt = n => `<span class="a ${n < 0 ? "neg" : ""}">${n > 0 ? "+" : ""}${fmtS(n)}</span>`;
   const rows = g => g.items.map(it => `<tr><td class="d">${esc(D(it.date))}</td><td>${it.side === "bank" ? "Bank" : "Ledger"}</td>
-    <td class="wrap">${esc(itText(it))}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
+    <td class="wrap">${esc(itText(it))}${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}${xtag(it)}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
     <td class="small">${ACT[it.action]}${ur(ACT[it.action])}</td><td class="n">${fmtS(R.r2(R.gap(it)))}</td></tr>`).join("");
   w.el.querySelector("h2").textContent = V.title; w.el.setAttribute("aria-label", V.title);
   w.body.innerHTML = `${ur(V.title)}
@@ -928,9 +954,9 @@ function drawBreakdown(p, kind, w) {
   const go2 = w.body.querySelector(".go2"); if (go2) go2.onclick = () => { minWin(w); openTab("todo"); };
   w.body.scrollTop = at;
 }
-const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
+const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["cross", "Other accounts"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
 function tabsHtml() {
-  const cnt = { todo: RES.open.length, possible: RES.matches.filter(m => m.type === "possible").length, matched: RES.matches.filter(m => m.type !== "possible").length, bank: RES.stmt.lines.length, ledger: RES.ledger.lines.length };
+  const cnt = { cross: CROSS.finds.length, todo: RES.open.length, possible: RES.matches.filter(m => m.type === "possible").length, matched: RES.matches.filter(m => m.type !== "possible").length, bank: RES.stmt.lines.length, ledger: RES.ledger.lines.length };
   return `<div class="trow"><div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${t}${cnt[k] != null ? `<span class="cnt">${cnt[k]}</span>` : ""}</button>`).join("")}</div><div class="btns" id="tabRep">${reportBtns}</div></div>`;
 }
 function wireTabs(p, a) { document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x === b)); drawTab(p, a); });
@@ -974,7 +1000,7 @@ function fillTab(p, a) {
     const rows = RES.open.slice().sort((x, y) => (x.side > y.side ? 1 : x.side < y.side ? -1 : x.date < y.date ? -1 : 1));
     el.innerHTML = `<div class="tw"><table><thead><tr><th>Side</th><th>Date</th><th>Details</th><th class="n">In</th><th class="n">Out</th><th>Type</th><th>Action</th><th>Account head (JV)</th></tr></thead><tbody>
       ${rows.map(it => `<tr><td><span class="tag ${it.side === "bank" ? "b" : "l"}">${it.side === "bank" ? "Bank only" : "Ledger only"}</span>${it.bf ? ` <span class="tag info" title="From ${esc(it.from)}">Brought forward</span>` : ""}</td>
-        <td class="d">${esc(D(it.date))}</td><td class="wrap">${esc(itText(it))}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
+        <td class="d">${esc(D(it.date))}</td><td class="wrap">${esc(itText(it))}${xtag(it)}${it.doc ? `<div class="small muted">${esc(it.doc)}</div>` : ""}</td>
         <td class="n">${it.dir === "in" ? fmt(it.amt) : ""}</td><td class="n">${it.dir === "out" ? fmt(it.amt) : ""}</td><td class="small">${esc(it.cat)}</td>
         <td><select data-act="${esc(R.sig(it))}" ${ro ? "disabled" : ""}>${actOptions(it)}</select></td>
         <td><input data-head="${esc(R.sig(it))}" data-name="${esc(R.nameKey(it))}" value="${esc(it.head)}" ${ro || it.action === "carry" ? "disabled" : ""}></td></tr>`).join("") || `<tr><td colspan="8" class="muted">Nothing to action. Everything matches.</td></tr>`}
@@ -996,7 +1022,7 @@ function fillTab(p, a) {
     const dr = jv.reduce((s, j) => s + j.debit, 0), cr = jv.reduce((s, j) => s + j.credit, 0);
     el.innerHTML = `<p class="small muted" style="margin:0">Debit on the bank account head raises the ledger bank balance; credit lowers it. JV numbers are temporary: enter the system's JV number when you book them. Timing items (carry forward) are not included.</p>
       <div class="tw"><table><thead><tr><th>JV #</th><th>Date</th><th>Account head</th><th>Narration</th><th class="n">Debit</th><th class="n">Credit</th></tr></thead><tbody>
-      ${jv.map((j, i) => `<tr ${j.bank ? 'style="border-bottom:2px solid var(--line)"' : ""}><td class="d">${i && jv[i - 1].jv === j.jv ? "" : esc(j.jv)}</td><td class="d">${esc(D(j.date))}</td><td>${j.bank ? "<b>" + esc(j.head) + "</b>" : esc(j.head)}</td><td class="wrap small">${esc(j.narration)}</td><td class="n">${j.debit ? fmt(j.debit) : ""}</td><td class="n">${j.credit ? fmt(j.credit) : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No JVs needed.</td></tr>`}
+      ${jv.map((j, i) => `<tr ${j.bank ? 'style="border-bottom:2px solid var(--line)"' : ""}><td class="d">${i && jv[i - 1].jv === j.jv ? "" : esc(j.jv)}</td><td class="d">${esc(D(j.date))}</td><td>${j.bank ? "<b>" + esc(j.head) + "</b>" : esc(j.head)}</td><td class="wrap small">${esc(j.narration)}${j.ref ? xtag(byId(j.ref) || { id: j.ref }) : ""}</td><td class="n">${j.debit ? fmt(j.debit) : ""}</td><td class="n">${j.credit ? fmt(j.credit) : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="muted">No JVs needed.</td></tr>`}
       ${jv.length ? `<tr class="tot"><td colspan="4">Total</td><td class="n">${fmt(dr)}</td><td class="n">${fmt(cr)}</td></tr>` : ""}</tbody></table></div>`;
   } else if (TAB === "datewise") {
     const dw = R.datewise(RES);
@@ -1004,6 +1030,16 @@ function fillTab(p, a) {
       <div class="tw"><table><thead><tr><th>Date</th><th class="b n">Bank in</th><th class="l n">Ledger receipts</th><th class="n">Receipts diff.</th><th class="b n">Bank out</th><th class="l n">Ledger payments</th><th class="n">Payments diff.</th><th class="n">Day's diff.</th><th class="n">Running diff.</th><th class="b n">Bank balance</th></tr></thead><tbody>
       <tr><td>Opening</td><td colspan="7"></td><td class="n">${fmtS(R.r2(RES.stmt.opening - RES.ledger.opening))}</td><td class="n">${fmt(RES.stmt.opening)}</td></tr>
       ${dw.map(g => `<tr class="${Math.abs(g.net) > 0.009 ? "red" : ""}"><td class="d">${esc(D(g.date))}</td><td class="n">${fmt(g.bIn)}</td><td class="n">${fmt(g.lIn)}</td><td class="n">${fmtS(g.inDiff)}</td><td class="n">${fmt(g.bOut)}</td><td class="n">${fmt(g.lOut)}</td><td class="n">${fmtS(g.outDiff)}</td><td class="n">${fmtS(g.net)}</td><td class="n">${fmtS(g.cum)}</td><td class="n">${g.bal != null ? fmt(g.bal) : ""}</td></tr>`).join("")}
+      </tbody></table></div>`;
+  } else if (TAB === "cross") {
+    const ck = CROSS.checked.map(c => `${esc(accName(c.a))} (${esc(D(c.from))} to ${esc(D(c.to))})`).join(", ");
+    const line = (f, x, side) => x ? `<td class="d">${esc(D(x.date))}</td><td class="wrap small">${esc(itText(x))}${side === "l" && x.doc ? `<div class="muted">${esc(x.doc)}</div>` : ""}</td>` : "<td></td><td></td>";
+    el.innerHTML = `<p class="small muted" style="margin:0">Entries that are open here and also open in another account: the money is in one bank, but the entry is in the other account's ledger. ${ck ? `Checked with: ${ck}.` : ""}${CROSS.missing.length ? ` Not checked, no reconciliation yet: ${CROSS.missing.map(a => esc(accName(a))).join(", ")}.` : ""}
+      <span class="ur" lang="ur">رقم ایک بینک میں ہے، لیکن انٹری دوسرے اکاؤنٹ کے لیجر میں درج ہو گئی ہے۔</span></p>
+      ${CROSS.finds.length ? `<div class="msg info small">Book one JV as shown, with the date shown. It corrects both accounts, so leave these entries out when you book the JV booking sheets of the two accounts.</div>` : ""}
+      <div class="tw"><table class="grp"><thead><tr class="top"><th class="b" colspan="3">Money is in this bank</th><th class="l" colspan="3">Entry is in this ledger</th><th colspan="3">Result</th></tr><tr><th class="b">Account</th><th class="b">Date</th><th class="b">Details</th><th class="l">Account</th><th class="l">Date</th><th class="l">Details</th><th class="n">Amount</th><th>Match</th><th>Correct with one JV</th></tr></thead><tbody>
+      ${CROSS.finds.map((f, i) => { const n = Math.max(f.bank.length, f.ledger.length), [dr, cr] = crossJv(f), here = id => id === p.accountId ? `<div class="muted">this account</div>` : "";
+        return Array.from({ length: n }, (_, k) => `<tr class="${i % 2 ? "alt" : ""}">${k ? "" : `<td class="small" rowspan="${n}"><b>${esc(accName(acct(f.bankAcc)))}</b>${here(f.bankAcc)}</td>`}${line(f, f.bank[k])}${k ? "" : `<td class="small" rowspan="${n}"><b>${esc(accName(acct(f.ledgerAcc)))}</b>${here(f.ledgerAcc)}</td>`}${line(f, f.ledger[k], "l")}${k ? "" : `<td class="n" rowspan="${n}"><b>${fmt(f.amt)}</b><div class="small muted">${f.dir === "in" ? "received" : "paid"}</div></td><td class="small" rowspan="${n}"><span class="tag ${SURE[f.sure][1]}" style="white-space:normal;border-radius:8px">${SURE[f.sure][0]}</span></td><td class="small" rowspan="${n}">Date: ${esc(D(f.date))}<br>Debit: ${esc(dr)}<br>Credit: ${esc(cr)}</td>`}</tr>`).join(""); }).join("") || `<tr><td colspan="9" class="muted">${CROSS.checked.length ? "Nothing found. No open entry of this account is open in another account." : "There is no other account with a reconciliation to check with."}</td></tr>`}
       </tbody></table></div>`;
   } else if (TAB === "matched") {
     const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible" };
@@ -1039,7 +1075,7 @@ function writeExcel(parts, name) {
   });
   XLSX.writeFile(wb, name + ".xlsx");
 }
-function exportExcel(p, a) { writeExcel(reportParts(p, a).filter(t => t.key !== "possible"), fileBase(p, a, "reconciliation")); }
+function exportExcel(p, a) { writeExcel(reportParts(p, a).filter(t => t.key !== "possible" && (t.key !== "cross" || CROSS.finds.length)), fileBase(p, a, "reconciliation")); }
 // Prints from a page of its own, so windows and buttons on the screen are never on the paper.
 function printParts(parts, p, a, name) {
   const cell = c => c == null || c === "" ? "" : c.d !== undefined ? esc(D(c.d)) : typeof c === "number" ? fmtS(R.r2(c)) : esc(c);
@@ -1096,7 +1132,7 @@ function wireReport(box, p, a, parts, what) {
 }
 function reportParts(p, a) {
   const dt = iso => iso ? { d: iso } : "", out = [];
-  const KEY = { "Summary (BRS)": "summary", "Items to action": "todo", "JV Booking": "jv", "Date-wise": "datewise", "Matched": "matched", "Possible matches": "possible", "Bank Statement": "bank", "Ledger": "ledger" };
+  const KEY = { "Summary (BRS)": "summary", "Items to action": "todo", "JV Booking": "jv", "Date-wise": "datewise", "Matched": "matched", "Possible matches": "possible", "Other accounts": "cross", "Bank Statement": "bank", "Ledger": "ledger" };
   const sheet = (name, title, note, head, rows, widths) => out.push({ key: KEY[name], name, title, note, head, rows, widths });
   const ttl = a.title + " · A/C " + (a.number || "") + " · " + D(p.stmt.from) + " to " + D(p.stmt.to);
   sheet("Summary (BRS)", "Bank Reconciliation Statement: " + a.title, ttl, ["Particulars", "Amount (PKR)", "Entries"],
@@ -1105,7 +1141,7 @@ function reportParts(p, a) {
     RES.open.map(it => [it.side === "bank" ? "Bank only" : "Ledger only", dt(it.date), itText(it), it.doc || "", it.dir === "in" ? it.amt : "", it.dir === "out" ? it.amt : "", it.cat, ACT[it.action], it.head]), [12, 13, 70, 14, 12, 12, 26, 22, 40]);
   const jv = R.jvLines(RES, a.ledgerHead || ("Bank A/C " + (a.number || "")));
   sheet("JV Booking", "JV Booking Sheet", "Debit on the bank head raises the ledger bank balance. Enter the system JV number in the last column.", ["JV #", "Date", "Account head", "Narration", "Debit", "Credit", "System JV #"],
-    jv.map(j => [j.jv, dt(j.date), j.head, j.narration, j.debit || "", j.credit || "", ""]).concat([[BOLD, "Total", "", "", "", R.r2(jv.reduce((s, j) => s + j.debit, 0)), R.r2(jv.reduce((s, j) => s + j.credit, 0))]]), [12, 13, 40, 70, 14, 14, 14]);
+    jv.map(j => [j.jv, dt(j.date), j.head, j.narration, j.debit || "", j.credit || "", CROSS.by.has(j.ref) ? "See Other accounts" : ""]).concat([[BOLD, "Total", "", "", "", R.r2(jv.reduce((s, j) => s + j.debit, 0)), R.r2(jv.reduce((s, j) => s + j.credit, 0))]]), [12, 13, 40, 70, 14, 14, 14]);
   sheet("Date-wise", "Date-wise comparison", "Running difference = bank balance − ledger balance at the end of the day", ["Date", "Bank in", "Ledger receipts", "Receipts diff.", "Bank out", "Ledger payments", "Payments diff.", "Day's diff.", "Running diff.", "Bank balance"],
     R.datewise(RES).map(g => [dt(g.date), g.bIn, g.lIn, g.inDiff, g.bOut, g.lOut, g.outDiff, g.net, g.cum, g.bal == null ? "" : g.bal]), [13, 13, 14, 13, 13, 14, 13, 12, 13, 14]);
   const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible match" };
@@ -1115,6 +1151,9 @@ function reportParts(p, a) {
   sheet("Matched", "Matched entries", "", ["Match", "Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Note"], mrows, [18, 13, 60, 13, 13, 60, 14, 13, 30]);
   sheet("Possible matches", "Possible matches", "Same name and close amount, but not the same amount.", ["Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Difference", "Decision"],
     RES.matches.filter(m => m.type === "possible").map(m => { const b = byId(m.bank[0]), l = byId(m.ledger[0]); return [dt(b.date), b.text, b.amt, dt(l.date), itText(l), l.doc || "", l.amt, m.diff, m.confirmed ? "Same payment" : "Not decided"]; }), [13, 44, 13, 13, 50, 14, 13, 12, 14]);
+  sheet("Other accounts", "Entries posted in another account", "Book one JV for each. It corrects both accounts, so leave these entries out of the JV booking sheets of the two accounts.", ["Bank account", "Bank date", "Bank particulars", "Ledger account", "Ledger date", "Ledger details", "Doc #", "Amount", "Received / paid", "Match", "JV date", "JV debit", "JV credit"],
+    CROSS.finds.flatMap(f => { const [dr, cr] = crossJv(f); return Array.from({ length: Math.max(f.bank.length, f.ledger.length) }, (_, k) => { const b = f.bank[k], l = f.ledger[k], first = v => k ? "" : v;
+      return [first(accName(acct(f.bankAcc))), b ? dt(b.date) : "", b ? b.text : "", first(accName(acct(f.ledgerAcc))), l ? dt(l.date) : "", l ? itText(l) : "", l ? l.doc : "", first(f.amt), first(f.dir === "in" ? "Received" : "Paid"), first(SURE[f.sure][0]), k ? "" : dt(f.date), first(dr), first(cr)]; }); }), [18, 13, 44, 18, 13, 44, 13, 12, 12, 24, 13, 28, 28]);
   const stat = x => { if (!x.m) return x.side === "bank" ? "Bank only" : "Ledger only"; const m = RES.matches.find(y => y.id === x.m); return m.type === "possible" && !m.confirmed ? "Possible" : "Matched"; };
   sheet("Bank Statement", "Bank statement: " + a.title, ttl, ["#", "Date", "Particulars", "Inst. no.", "Debit (out)", "Credit (in)", "Balance", "Status"],
     [["", dt(RES.stmt.from), "Opening balance", "", "", "", RES.stmt.opening, ""]].concat(RES.B.filter(x => !x.bf && !x.synthetic).map(x => [x.n, dt(x.date), x.text, x.inst, x.debit || "", x.credit || "", x.balance, stat(x)])), [6, 13, 70, 12, 13, 13, 14, 12]);
