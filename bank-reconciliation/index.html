@@ -183,7 +183,7 @@ details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
 </style>
 <script src="../auth.js?v=4"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("recon");</script>
-<script src="recon-core.js?v=9"></script>
+<script src="recon-core.js?v=10"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
 <link rel="manifest" href="../manifest.webmanifest"><link rel="icon" href="../icons/icon-192.png">
 </head>
@@ -348,13 +348,13 @@ function viewAccount(aid) {
       <div class="chip ${lc.carryOut.length ? "warn" : "good"}"><div class="l">Open items carried forward</div><div class="v">${lc.carryOut.length}</div></div></div>
       <p class="small muted" style="margin:0">The next statement must start with an opening balance of <b>${fmt(lc.stmt.closing)}</b>, and the next ledger with <b>${fmt(lc.ledger.closing)}</b>.</p>` : ""}
     <h3>Reconciliations</h3>
-    <div class="tw"><table><thead><tr><th>Period</th><th class="n">Bank opening</th><th class="n">Bank closing</th><th class="n">Ledger closing</th><th class="n">Difference</th><th class="n">Open items</th><th>Status</th><th></th></tr></thead><tbody>
+    <div class="tw"><table><thead><tr><th>Period</th><th class="n">Bank opening</th><th class="n">Bank closing</th><th class="n">Ledger closing</th><th class="n">Difference</th><th class="n">Open items</th><th class="n">Corrected</th><th>Status</th><th></th></tr></thead><tbody>
     ${ps.map(p => { const s = p.summary || {};
       return `<tr><td class="d">${p.stmt ? esc(D(p.stmt.from) + " – " + D(p.stmt.to)) : "<span class='muted'>No statement yet</span>"}</td>
       <td class="n">${p.stmt ? fmt(p.stmt.opening) : ""}</td><td class="n">${p.stmt ? fmt(p.stmt.closing) : ""}</td><td class="n">${p.ledger ? fmt(p.ledger.closing) : ""}</td>
-      <td class="n">${s.diff != null ? fmtS(s.diff) : ""}</td><td class="n">${s.open != null ? s.open : ""}</td>
+      <td class="n">${s.diff != null ? fmtS(s.diff) : ""}</td><td class="n">${s.open != null ? s.open : ""}</td><td class="n">${fixedCount(p) || ""}</td>
       <td>${p.status === "closed" ? `<span class="tag good">Closed</span>` : `<span class="tag warn">In progress</span>`}</td>
-      <td><a href="#/period/${p.id}">Open</a></td></tr>`; }).reverse().join("") || `<tr><td colspan="8" class="muted">No reconciliation yet. Click <b>+ New reconciliation</b> and upload a statement and the ledger.</td></tr>`}
+      <td><a href="#/period/${p.id}">Open</a></td></tr>`; }).reverse().join("") || `<tr><td colspan="9" class="muted">No reconciliation yet. Click <b>+ New reconciliation</b> and upload a statement and the ledger.</td></tr>`}
     </tbody></table></div>`;
   $("edit").onclick = () => acctDialog(a, a.bank);
   if ($("fromFd")) $("fromFd").onclick = () => fromFolder(a, null, $("fdMsg"));
@@ -501,7 +501,8 @@ async function fromFolder(a, p, box) {
     if (glMode && prev) { const dlt = R.r2(prev.ledger.closing - cut.opening); cut.opening = R.r2(cut.opening + dlt); cut.closing = R.r2(cut.closing + dlt); cut.lines.forEach(l => l.balance = R.r2(l.balance + dlt)); }
     if (!cut.lines.length) throw new Error(`No entries for this account in ${esc(pick.name)} between ${D(after)} and ${D(st.to)}.`);
     if (!p) { p = { id: uid("p"), accountId: a.id, status: "draft", created: new Date().toISOString(), decisions: {}, bf: prev ? prev.carryOut : [], prevId: prev ? prev.id : null, ledgerUploads: 0 }; DB.periods.push(p); }
-    p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true; p.glNote = glNote;
+    const was = resultOf(p); p.stmt = st; p.stmtFile = ch.files.join(", "); p.ledger = cut; p.ledgerFile = pick.name + " (" + new Date(pick.file.lastModified).toLocaleString() + ")"; p.ledgerUploads = (p.ledgerUploads || 0) + 1; p.fromFolder = true; p.glNote = glNote;
+    logCorrections(p, was, pick.name);
     await keepPdfs(p.id, pdfs.filter(f => ch.files.includes(f.name)).map(f => f.file));
     save(); go("#/period/" + p.id); if (location.hash === "#/period/" + p.id) viewPeriod(p.id);
     const notes = [];
@@ -525,6 +526,7 @@ function dayBefore(iso) { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d
 let WINCTX = [];
 const OPENERS = {
   diff: ["Difference", () => showBreakdown(WINCTX[0], "diff")], book: ["Items to book", () => showBreakdown(WINCTX[0], "book")], carry: ["Timing items", () => showBreakdown(WINCTX[0], "carry")],
+  fix: ["Corrections", () => showFixes(WINCTX[0])],
   stmt: ["🖍 Statement", () => markedStatement(...WINCTX)], led: ["🖍 Ledger", () => markedLedger(...WINCTX)] };
 const WINS = new Map(), ROOMY = window.matchMedia("(min-width:800px)");
 let WINPID = null, winZ = 40, winMoved = false; // winMoved: the user placed a window, so opening another one does not rearrange them
@@ -597,6 +599,7 @@ function freshWins(p, a) {
   if (WINPID !== p.id) { closeWins(); WINPID = p.id; return; }
   if (!RES) return closeWins();
   ["diff", "book", "carry"].forEach(k => { if (WINS.has(k)) drawBreakdown(p, k, WINS.get(k)); });
+  if (WINS.has("fix")) drawFixes(p, WINS.get("fix"));
   [["stmt", R.lineComments, markedStatement], ["led", R.ledgerComments, markedLedger]].forEach(([k, f, again]) => {
     const w = WINS.get(k); if (!w || !w.sig) return;
     const old = w.sig !== marks(f(RES)); w.note.innerHTML = old ? `<div class="msg warn" style="margin:8px 14px 0">Decisions have changed since this was made. <button type="button">Make it again</button></div>` : "";
@@ -736,6 +739,42 @@ async function markPdf(files, bank, todo, p) {
 
 /* ---------------- one period ---------------- */
 let RES = null, TAB = "summary";
+/* ---------------- record of corrections ----------------
+   p.log keeps what each new ledger or statement put right: [{at, who, type: "files" | "close" | "reopen", file, before, after, fixed, fresh, other}] */
+const resultOf = p => p.stmt && p.ledger ? R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: acct(p.accountId).heads }) : null;
+const logEntry = (type, x) => Object.assign({ at: new Date().toISOString(), who: (A.session() || {}).name || "", type }, x);
+function logCorrections(p, was, file) {
+  const now = was && resultOf(p); if (!now) return; // the first pair of files: nothing to compare with
+  const c = R.corrections(was, now);
+  if (c.fixed.length || c.fresh.length || c.other.length || c.before.diff !== c.after.diff) (p.log = p.log || []).push(logEntry("files", Object.assign({ file }, c)));
+}
+function logState(p, type) { (p.log = p.log || []).push(logEntry(type, { after: { bank: p.stmt.closing, ledger: p.ledger.closing, diff: R.r2(p.stmt.closing - p.ledger.closing), open: RES.open.length } })); }
+const fixedCount = p => (p.log || []).reduce((n, x) => n + (x.fixed || []).length, 0);
+const when = iso => { const d = new Date(iso); return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).replace(/ /g, "-") + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); };
+function showFixes(p) { drawFixes(p, win("fix", "What was corrected", "var(--good)")); }
+function drawFixes(p, w) {
+  const log = p.log || [], files = log.filter(x => x.type === "files"), a = acct(p.accountId), at = w.body.scrollTop, seen = w.drawn === log.length + 1 ? [...w.body.querySelectorAll("details[open]")].map(d => d.dataset.g) : null;
+  const book = RES.open.filter(x => x.action !== "carry").length, done = !book && Math.abs(RES.unexplained) < 0.01, first = files[0] && files[0].before, diff = R.r2(p.stmt.closing - p.ledger.closing);
+  const state = done ? (RES.open.length ? `Tallied. Only ${RES.open.length} timing item${RES.open.length === 1 ? "" : "s"} remain${RES.open.length === 1 ? "s" : ""}, explained in full.` : "Tallied. Nothing is open.") : `Not tallied yet: ${book} item${book === 1 ? "" : "s"} still to book.`;
+  const io = x => x.dir === "in" ? "Received" : "Paid", side = x => x.side === "bank" ? "Bank" : "Ledger";
+  const table = (rows, wrong) => `<div class="tw"><table><thead><tr><th>#</th><th>Side</th><th>Date</th><th>Entry</th><th class="n">Amount</th>${wrong ? "<th>What was wrong</th>" : ""}<th>${wrong === 1 ? "How it was corrected" : wrong ? "Note" : "Change"}</th></tr></thead><tbody>${rows.map((x, i) => `<tr><td>${i + 1}</td><td><span class="tag ${x.side === "bank" ? "b" : "l"}">${side(x)}</span></td><td class="d">${esc(D(x.date))}</td><td class="wrap">${esc(x.text)}${x.doc ? `<div class="small muted">${esc(x.doc)}</div>` : ""}</td><td class="n">${fmt(x.amt)}<div class="small muted">${io(x)}</div></td>${wrong ? `<td class="small">${esc(x.why)}${ur(x.why)}</td>` : ""}<td class="small">${esc(x.how)}</td></tr>`).join("")}</tbody></table></div>`;
+  const part = (k, title, u, cls, rows, wrong, open) => rows.length ? `<details class="dif" data-g="${k}" ${(seen ? seen.includes(k) : open) ? "open" : ""}><summary><span class="t">${title} <span class="tag ${cls}">${rows.length}</span><span class="ur" lang="ur">${u}</span></span></summary>${table(rows, wrong)}</details>` : "";
+  w.body.innerHTML = `<div class="msg ${done ? "good" : "warn"}"><b>${state}</b>${first ? `<br>Difference at the start ${fmtS(first.diff)} with ${first.open} open, now ${fmtS(diff)} with ${RES.open.length} open. Corrected: ${fixedCount(p)}.` : ""}</div>
+    ${log.length ? log.map((x, i) => x.type !== "files" ? `<div class="dif sum"><div class="line"><span class="t">${x.type === "close" ? "Period closed" : "Period reopened"} <span class="small muted">${esc(when(x.at))}${x.who ? " · " + esc(x.who) : ""} · difference ${fmtS(x.after.diff)}, ${x.after.open} open</span></span></div></div>`
+      : `<h3>${esc(when(x.at))} <span class="small muted" style="font-weight:400">${x.who ? esc(x.who) + " · " : ""}${esc(x.file || "")}</span></h3>
+        <div class="small">Difference ${fmtS(x.before.diff)} → <b>${fmtS(x.after.diff)}</b> · open entries ${x.before.open} → <b>${x.after.open}</b></div>
+        ${part(i + "f", "Corrected entries", "درست کی گئی انٹریاں", "good", x.fixed, 1, i === log.length - 1)}${part(i + "n", "New open entries", "نئی انٹریاں جو ابھی نہیں ملیں", "bad", x.fresh, 2, false)}${part(i + "o", "Other changes in the ledger", "لیجر میں دوسری تبدیلیاں", "", x.other, 0, false)}`).reverse().join("")
+      : `<div class="msg info">Nothing is recorded yet. When you upload a corrected ledger for this period, or read it again from the computer folder, the entries that were put right are listed here with the date.<span class="ur" lang="ur">جب آپ درست کیا ہوا لیجر دوبارہ اپ لوڈ کریں گے تو درست کی گئی انٹریاں یہاں محفوظ ہو جائیں گی۔</span></div>`}`;
+  w.drawn = log.length + 1; // a new record opens by itself
+   w.body.scrollTop = at; w.btns.innerHTML = files.length ? reportBtns : ""; if (!files.length) return;
+  const line = (x, y) => [when(x.at), side(y), y.date ? { d: y.date } : "", y.text, y.doc, io(y), y.amt];
+  const head = ["Recorded", "Side", "Entry date", "Entry", "Doc #", "In / out", "Amount"], wd = [20, 9, 13, 44, 14, 11, 13];
+  const parts = [{ name: "Summary", title: "What was corrected", ur: `<span class="ur" lang="ur">درست کی گئی انٹریوں کا ریکارڈ</span>`, note: state, head: ["When", "By", "File / event", "Difference before", "Difference after", "Open before", "Open after", "Corrected"], widths: [24, 14, 40, 18, 18, 12, 12, 12],
+      rows: log.map(x => [when(x.at), x.who, x.type === "files" ? x.file : x.type === "close" ? "Period closed" : "Period reopened", x.before ? x.before.diff : "", x.after.diff, x.before ? x.before.open : "", x.after.open, x.fixed ? x.fixed.length : ""]) }]
+    .concat([["Corrected", "Corrected entries", "fixed", "How it was corrected"], ["New open", "New open entries", "fresh", "Note"]].map(([name, title, k, last]) => ({ name, title, note: "", head: head.concat(["What was wrong", last]), widths: wd.concat([34, 50]), rows: files.flatMap(x => x[k].map(y => line(x, y).concat([y.why, y.how]))) })),
+      { name: "Other changes", title: "Other changes in the ledger", note: "", head: head.concat(["Change"]), widths: wd.concat([50]), rows: files.flatMap(x => x.other.map(y => line(x, y).concat([y.how]))) }).filter((t, i) => i < 2 || t.rows.length);
+  wireReport(w.btns, p, a, () => parts, () => "corrections");
+}
 function compute(p) {
   const a = acct(p.accountId);
   RES = p.stmt && p.ledger ? R.reconcile(p.stmt, p.ledger, { bf: p.bf, decisions: p.decisions, heads: a.heads }) : null;
@@ -779,7 +818,7 @@ function viewPeriod(pid, tab) {
   $("view").innerHTML = `
     <div class="bar"><div><h2>${esc(label)}</h2><div class="small muted">${esc(a.title)} · A/C ${esc(a.number || "not set")}</div></div>
       <div class="btns">
-        ${RES ? `<button type="button" id="mark">🖍 Marked statement</button><button type="button" id="markL">🖍 Marked ledger</button><button type="button" id="xl">⬇ Download Excel</button>` : ""}
+        ${RES ? `<button type="button" id="fixes">📝 Corrections${fixedCount(p) ? ` <span class="tag good">${fixedCount(p)}</span>` : ""}</button><button type="button" id="mark">🖍 Marked statement</button><button type="button" id="markL">🖍 Marked ledger</button><button type="button" id="xl">⬇ Download Excel</button>` : ""}
         ${closed ? (later ? "" : `<button type="button" id="reopen">Reopen</button>`) : `${RES ? `<button type="button" class="primary" id="close" ${Math.abs(RES.unexplained) > 0.009 ? "disabled" : ""}>Close period</button>` : ""}<button type="button" class="danger" id="del">Delete</button>`}
       </div></div>
     ${closed ? `<div class="msg good">This period is closed. Its closing balances and ${p.carryOut.length} open item${p.carryOut.length === 1 ? "" : "s"} were carried to the next reconciliation.</div>` : RES ? "" : uploadsHtml(p)}
@@ -788,13 +827,13 @@ function viewPeriod(pid, tab) {
   $("view").className = RES ? "split" : ""; freshWins(p, a);
   document.querySelectorAll("[data-side]").forEach(d => d.firstElementChild.onclick = () => { SIDE[d.dataset.side] = !d.open; });
   if (!closed) wireUploads(p, a);
-  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("mark").onclick = () => markedStatement(p, a); $("markL").onclick = () => markedLedger(p, a); }
+  if (RES) { wireChips(p); wireTabs(p, a); drawTab(p, a); $("xl").onclick = () => exportExcel(p, a); $("fixes").onclick = () => showFixes(p); $("mark").onclick = () => markedStatement(p, a); $("markL").onclick = () => markedLedger(p, a); }
   if ($("close")) $("close").onclick = () => {
     const n = RES.open.length;
     if (!confirm(`Close this period?\n\n${n} open item${n === 1 ? "" : "s"} will be carried to the next reconciliation and checked again there.\nNext opening: bank ${fmt(p.stmt.closing)}, ledger ${fmt(p.ledger.closing)}.`)) return;
-    p.status = "closed"; p.closedAt = new Date().toISOString(); p.carryOut = R.carryForward(RES); save(); viewPeriod(p.id);
+    p.status = "closed"; p.closedAt = new Date().toISOString(); p.carryOut = R.carryForward(RES); logState(p, "close"); save(); viewPeriod(p.id);
   };
-  if ($("reopen")) $("reopen").onclick = () => { if (!confirm("Reopen this period to change it?")) return; p.status = "draft"; delete p.carryOut; save(); viewPeriod(p.id); };
+  if ($("reopen")) $("reopen").onclick = () => { if (!confirm("Reopen this period to change it?")) return; p.status = "draft"; delete p.carryOut; logState(p, "reopen"); save(); viewPeriod(p.id); };
   if ($("del")) $("del").onclick = () => { if (!confirm("Delete this reconciliation? The uploaded statement and ledger in it will be removed.")) return; DB.periods = DB.periods.filter(x => x !== p); save(); keepPdfs(p.id, null); go("#/account/" + a.id); };
 }
 // Draw again after a change without losing the place: page scroll, table scroll and the focused control.
@@ -850,13 +889,13 @@ function wireUploads(p, a) {
         if (other) throw new Error(`This statement is for ${other.short || other.title} (${other.number}).`);
         a.number = st.accountNumber; if (!a.title || a.title === "New account") a.title = st.title;
       }
-      p.stmt = st; p.stmtFile = f.name; save(); await keepPdfs(p.id, [f]); viewPeriod(p.id);
+      const was = resultOf(p); p.stmt = st; p.stmtFile = f.name; logCorrections(p, was, f.name); save(); await keepPdfs(p.id, [f]); viewPeriod(p.id);
     } catch (err) { say(err.message, "bad"); }
   };
   $("fLed").onchange = async e => {
     const f = e.target.files[0]; if (!f) return; say("Reading the ledger…", "info");
     try { const lg = R.parseLedger(await readSheet(f)); if (!lg.lines.length) throw new Error("No entries were found in this ledger file.");
-      p.ledger = lg; p.ledgerFile = f.name; p.ledgerUploads = (p.ledgerUploads || 0) + 1; save(); viewPeriod(p.id); }
+      const was = resultOf(p); p.ledger = lg; p.ledgerFile = f.name; logCorrections(p, was, f.name); p.ledgerUploads = (p.ledgerUploads || 0) + 1; save(); viewPeriod(p.id); }
     catch (err) { say(err.message, "bad"); }
   };
 }

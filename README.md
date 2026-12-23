@@ -115,6 +115,8 @@ every difference, builds the BRS and a JV booking sheet, and downloads it all as
   bottom to open another one beside them. The page behind stays usable.
 - **Other accounts** compares the open entries with those of every other account saved in the browser, to find entries posted
   in the wrong account, and shows the one JV that corrects both (`crossAccounts` in `recon-core.js`).
+- **Corrections** keeps a record (`p.log`): each new ledger or statement for a period is compared with the one before it,
+  and what was wrong and how it was put right is stored with date, user and file, also after the period is closed.
 - Every tab and window has **Print** (A4; "Save as PDF" in the print window) and **Excel**. Download Excel gives all tabs in one file.
 - Statement formats: UBL (more banks are added in `recon-core.js`).
 - Matching: same amount and date; same amount a few days apart; one bank entry for several fees
