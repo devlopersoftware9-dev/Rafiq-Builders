@@ -133,6 +133,7 @@ h2 .ur{font-size:15px}td .ur{font-size:12px}
 .tabs{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px}
 .tabs button{border:0;background:none;padding:7px 12px;border-radius:7px;font-weight:500;color:var(--muted)}
 .tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.trow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.trow .tabs{flex:1 1 0;min-width:min(100%,600px)}
 .tabs .cnt{font-size:11px;opacity:.85;margin-left:3px}
 .msg{padding:10px 12px;border-radius:9px;font-size:13.5px}
 .msg.bad{background:var(--bad-bg);color:var(--bad)}.msg.good{background:var(--good-bg);color:var(--good)}.msg.info{background:var(--info-bg);color:var(--info)}.msg.warn{background:var(--warn-bg);color:var(--warn)}
@@ -167,6 +168,7 @@ details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
   main.split .side{overflow:auto;order:1}
   main.split .chips{grid-template-columns:repeat(6,minmax(0,1fr))}
   main.split .chip{padding:8px 11px}
+  main.split .tabs button{padding:7px 9px}
   main.split td .btns{flex-wrap:nowrap}main.split td button{padding:4px 10px;font-size:13px;white-space:nowrap}
   body.per header.app{display:flex;align-items:center;gap:14px;padding:9px 18px}
   body.per header.app .top{display:contents}
@@ -174,6 +176,7 @@ details[data-side=files]{--c:var(--bk)}details[data-side=how]{--c:var(--tm)}
   body.per header.app h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   body.per .crumbs{margin:0}
 }
+@media (min-width:1100px) and (max-width:1500px){#tabRep span{display:none}}
 @media (max-width:640px){main.split .tabs{flex-wrap:nowrap;overflow-x:auto}main.split .tabs button{flex:none}}
 @media (prefers-reduced-motion: reduce){a.card{transition:none}a.card:hover{transform:none}}
 </style>
@@ -639,7 +642,7 @@ async function markedStatement(p, a, again) {
         ${todo.length ? "" : `<div class="msg good">Every statement entry is matched. Nothing to mark.</div>`}
         <div class="pages" tabindex="0" role="region" aria-label="Marked bank statement"></div>`);
       w.sig = marks(todo); drawPages(r.bytes, q(".pages")).catch(() => {});
-      const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; w.btns.append(b);
+      const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; w.btns.append(b, printBtn(() => printPdf(blob, fileBase(p, a, "marked statement"))));
       b.onclick = () => download(blob, (a.short || a.title).replace(/[^\w\- ]+/g, "") + " marked statement " + p.stmt.from + " to " + p.stmt.to + ".pdf");
       if (q(".again")) q(".again").onclick = () => ask("");
     } catch (e) { ask(e.message); }
@@ -660,7 +663,7 @@ async function markedLedger(p, a, again) {
       ${todo.length ? "" : `<div class="msg good">Every ledger entry is matched. Nothing to mark.</div>`}
       <div class="pages" tabindex="0" role="region" aria-label="Marked ledger"></div>`);
     w.sig = marks(todo); drawPages(bytes, body.querySelector(".pages")).catch(() => {});
-    const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; w.btns.append(b);
+    const b = document.createElement("button"); b.type = "button"; b.className = "primary"; b.textContent = "⬇ Download PDF"; w.btns.append(b, printBtn(() => printPdf(new Blob([bytes], { type: "application/pdf" }), fileBase(p, a, "marked ledger"))));
     b.onclick = () => download(new Blob([bytes], { type: "application/pdf" }), (a.short || a.title).replace(/[^\w\- ]+/g, "") + " marked ledger " + p.stmt.from + " to " + p.stmt.to + ".pdf");
   } catch (e) { show(`<div class="msg bad">${esc(e.message)}</div>`); }
 }
@@ -913,15 +916,26 @@ function drawBreakdown(p, kind, w) {
     ${un ? `<div class="dif"><div class="line"><span class="t">Not explained by any entry. Check that both files cover the same dates.<span class="ur" lang="ur">یہ فرق کسی انٹری سے واضح نہیں ہو رہا۔ دیکھیں کہ دونوں فائلیں ایک ہی تاریخوں کی ہیں۔</span></span>${amt(un)}</div></div>` : ""}
     ${groups.length || un ? `<div class="dif sum"><div class="line"><span class="t">${V.total}${ur(V.total)}</span>${amt(total)}</div></div>` : ""}
     ${groups.length ? `<div class="btns"><button type="button" class="primary go2">Open Items to action</button></div>` : ""}`;
+  const parts = () => [{ name: "Summary", title: V.title, ur: ur(V.title), note: kind === "diff" ? `Bank ${fmtS(p.stmt.closing)} − ledger ${fmtS(p.ledger.closing)} = ${fmtS(R.r2(p.stmt.closing - p.ledger.closing))}. A minus or ( ) makes the bank lower than the ledger.` : "",
+      head: ["What it is", "Entries", "Effect"], urCol: 0, widths: [70, 12, 18], rows: groups.map(g => [g.label, g.items.length, g.total]).concat(un ? [["Not explained by any entry", "", un]] : [], [[BOLD, V.total, groups.reduce((n, g) => n + g.items.length, 0), total]]) }];
+  const list = (g, i) => ({ title: g.label, ur: ur(g.label), note: "", fresh: !i, head: ["Date", "Side", "Details", "Doc #", "Action", "Effect"], widths: [13, 9, 56, 15, 22, 14],
+      rows: g.items.map(it => [it.date ? { d: it.date } : "", it.side === "bank" ? "Bank" : "Ledger", itText(it) + (it.bf ? " (brought forward)" : ""), it.doc || "", ACT[it.action], R.r2(R.gap(it))]).concat([[BOLD, "Total", "", "", "", "", g.total]]) });
+  const a = acct(p.accountId), what = () => ({ diff: "difference", book: "items to book", carry: "timing items" }[kind]);
+  w.btns.innerHTML = reportBtns;
+  w.btns.querySelector("[data-r=print]").onclick = () => printParts(parts().concat(groups.map(list)), p, a, fileBase(p, a, what()));
+  w.btns.querySelector("[data-r=xl]").onclick = () => writeExcel(parts().concat({ name: "Entries", title: V.title + ": all entries", note: "", head: ["What it is", "Date", "Side", "Details", "Doc #", "Action", "Effect"], widths: [48, 13, 9, 70, 15, 24, 14],
+    rows: groups.flatMap(g => g.items.map(it => [g.label, it.date ? { d: it.date } : "", it.side === "bank" ? "Bank" : "Ledger", itText(it), it.doc || "", ACT[it.action], R.r2(R.gap(it))])).concat(un ? [["Not explained by any entry", "", "", "", "", "", un]] : [], [[BOLD, "Total", "", "", "", "", "", total]]) }), fileBase(p, a, what()));
   const go2 = w.body.querySelector(".go2"); if (go2) go2.onclick = () => { minWin(w); openTab("todo"); };
   w.body.scrollTop = at;
 }
 const TABS = [["summary", "Summary (BRS)"], ["todo", "Items to action"], ["possible", "Possible matches"], ["jv", "JV booking"], ["datewise", "Date-wise"], ["matched", "Matched"], ["bank", "Statement"], ["ledger", "Ledger"]];
 function tabsHtml() {
   const cnt = { todo: RES.open.length, possible: RES.matches.filter(m => m.type === "possible").length, matched: RES.matches.filter(m => m.type !== "possible").length, bank: RES.stmt.lines.length, ledger: RES.ledger.lines.length };
-  return `<div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${t}${cnt[k] != null ? `<span class="cnt">${cnt[k]}</span>` : ""}</button>`).join("")}</div>`;
+  return `<div class="trow"><div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button type="button" role="tab" data-tab="${k}" aria-selected="${TAB === k}">${t}${cnt[k] != null ? `<span class="cnt">${cnt[k]}</span>` : ""}</button>`).join("")}</div><div class="btns" id="tabRep">${reportBtns}</div></div>`;
 }
-function wireTabs(p, a) { document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x === b)); drawTab(p, a); }); }
+function wireTabs(p, a) { document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { TAB = b.dataset.tab; document.querySelectorAll("[data-tab]").forEach(x => x.setAttribute("aria-selected", x === b)); drawTab(p, a); });
+  wireReport($("tabRep"), p, a, () => reportParts(p, a).filter(t => t.key === TAB).map(t => TAB === "matched" ? Object.assign(t, { rows: t.rows.filter(x => x[0] !== "Possible match (not decided)") }) : t), // as on the tab: undecided ones have their own
+     () => TABS.find(t => t[0] === TAB)[1].replace(/[()]/g, "").toLowerCase()); }
 const byId = id => RES.B.find(x => x.id === id) || RES.L.find(x => x.id === id);
 const ACT = { jv: "Book JV in ledger", reverse: "Reverse in ledger", carry: "Carry forward (timing)" };
 function actOptions(it) { const o = it.side === "bank" || it.synthetic === "diff" ? ["jv", "carry"] : ["reverse", "carry"]; return o.map(k => `<option value="${k}" ${it.action === k ? "selected" : ""}>${ACT[k]}</option>`).join(""); }
@@ -1010,24 +1024,88 @@ function fillTab(p, a) {
 }
 
 /* ---------------- Excel export ---------------- */
-function exportExcel(p, a) {
+/* ---------------- reports: the same rows go to Excel and to the printer ---------------- */
+// A report is a list of parts: {key, name, title, note, head, rows, widths}. A date cell is {d: iso}; bold rows start with BOLD.
+const BOLD = Symbol("bold"), SEC = Symbol("section");
+const cellsOf = row => typeof row[0] === "symbol" ? row.slice(1) : row;
+const fileBase = (p, a, what) => (a.short || a.title).replace(/[^\w\- ]+/g, "") + " " + what + " " + p.stmt.from + " to " + p.stmt.to;
+function writeExcel(parts, name) {
   if (!window.XLSX) { alertBox("The Excel writer has not loaded yet. Check the internet connection and try again.", "bad"); return; }
-  const wb = XLSX.utils.book_new();
-  const dt = iso => iso ? new Date(iso + "T00:00:00") : "";
-  const sheet = (name, title, note, headRow, rows, widths) => {
-    const aoa = [[title], [note], [], headRow].concat(rows);
-    const ws = XLSX.utils.aoa_to_sheet(aoa, { cellDates: true, dateNF: "dd-mmm-yyyy" });
-    ws["!cols"] = widths.map(w => ({ wch: w }));
-    XLSX.utils.book_append_sheet(wb, ws, name);
+  const wb = XLSX.utils.book_new(), val = c => c && c.d !== undefined ? (c.d ? new Date(c.d + "T00:00:00") : "") : c;
+  parts.forEach(t => {
+    const ws = XLSX.utils.aoa_to_sheet([[t.title], [t.note], [], t.head].concat(t.rows.map(x => cellsOf(x).map(val))), { cellDates: true, dateNF: "dd-mmm-yyyy" });
+    ws["!cols"] = t.widths.map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, t.name);
+  });
+  XLSX.writeFile(wb, name + ".xlsx");
+}
+function exportExcel(p, a) { writeExcel(reportParts(p, a).filter(t => t.key !== "possible"), fileBase(p, a, "reconciliation")); }
+// Prints from a page of its own, so windows and buttons on the screen are never on the paper.
+function printParts(parts, p, a, name) {
+  const cell = c => c == null || c === "" ? "" : c.d !== undefined ? esc(D(c.d)) : typeof c === "number" ? fmtS(R.r2(c)) : esc(c);
+  const wide = parts.some(t => t.head.length > 6), PAPER = wide ? 277 : 190; // mm between the margins
+  const mm = t => { const all = t.widths.reduce((x, y) => x + y, 0), w = t.widths.map((x, i) => t.rows.some(y => { const c = cellsOf(y)[i]; return c && c.d; }) ? 24 : Math.max(t.head[i] === "#" ? 10 : 18, x / all * PAPER)), big = w.indexOf(Math.max(...w));
+    w[big] = Math.max(30, w[big] - (w.reduce((x, y) => x + y, 0) - PAPER)); return w; }; // dates always fit on one line; the widest column gives way
+  const table = t => { const num = t.head.map((h, i) => h !== "#" && t.rows.some(x => typeof cellsOf(x)[i] === "number"));
+    return `<section class="${t.fresh ? "fresh" : ""}"><h2>${esc(t.title)}${t.ur || ""}</h2>${t.note ? `<p>${esc(t.note)}</p>` : ""}<table><colgroup>${mm(t).map(w => `<col style="width:${w.toFixed(1)}mm">`).join("")}</colgroup>
+      <thead><tr>${t.head.map((h, i) => `<th class="${num[i] ? "n" : ""}">${esc(h)}</th>`).join("")}</tr></thead><tbody>
+      ${t.rows.map(x => { const c = cellsOf(x); return x[0] === SEC ? `<tr class="sec"><td colspan="${t.head.length}">${cell(c[0])}</td></tr>` : `<tr class="${x[0] === BOLD ? "key" : ""}">${t.head.map((h, i) => `<td class="${num[i] ? "n" : c[i] && c[i].d ? "d" : ""}">${cell(c[i])}${t.urCol === i && c[i] ? ur(c[i]) : ""}</td>`).join("")}</tr>`; }).join("") || `<tr><td colspan="${t.head.length}">No entries.</td></tr>`}</tbody></table></section>`; };
+  const fonts = [...document.querySelectorAll('link[href*="fonts.googleapis.com"]')].map(l => l.outerHTML).join("");
+  toPrinter({ srcdoc: `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(name)}</title>${fonts}<style>
+    @page{size:A4 ${wide ? "landscape" : "portrait"};margin:12mm 10mm 14mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:8pt Arial,sans-serif;color:#555}@bottom-left{content:"Printed ${esc(new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }))}";font:8pt Arial,sans-serif;color:#555}}
+    *{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;color:#111;font:9pt/1.35 "IBM Plex Sans","Segoe UI",Arial,sans-serif}
+    header{border-bottom:2px solid #1d3b66;padding-bottom:5px;margin-bottom:10px}header b{font-size:14pt;display:block}
+    h2{font-size:11.5pt;margin:12px 0 3px;break-after:avoid}p{margin:0 0 5px;color:#444;break-after:avoid}.fresh{break-before:page}.fresh h2{margin-top:0}
+    table{width:100%;border-collapse:collapse;table-layout:fixed}thead{display:table-header-group}tr{break-inside:avoid}
+    th,td{border:1px solid #b9c2cf;padding:3px 5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#dfe7f1;font-size:8pt}
+    .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;overflow-wrap:normal}th.n{white-space:normal}.d{white-space:nowrap}.sec td{background:#eef2f7;font-weight:700}.key td{background:#e7f6ec;font-weight:700}
+    .ur{display:block;direction:rtl;text-align:left;font:400 9pt/2 "Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Urdu Typesetting",Tahoma,sans-serif}</style></head><body>
+    <header><b>${esc(a.title)}</b>Bank reconciliation · ${a.number ? "A/C " + esc(a.number) + " · " : ""}${esc(D(p.stmt.from))} to ${esc(D(p.stmt.to))}</header>${parts.map(table).join("")}</body></html>` }, name);
+}
+function toPrinter({ srcdoc }, name) {
+  const old = $("printer"); if (old) old.remove();
+  const f = document.createElement("iframe"), title = document.title; f.id = "printer"; f.title = "Print"; f.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none";
+  f.onload = async () => {
+    try {
+      const w = f.contentWindow;
+      await Promise.race([w.document.fonts.ready, new Promise(ok => setTimeout(ok, 2500))]);
+      document.title = name; // the name offered by "Save as PDF"
+      w.focus(); w.print();
+    } catch (e) { alertBox("The print window could not be opened. " + e.message, "bad"); }
+    setTimeout(() => { if (document.title === name) document.title = title; }, 1500);
   };
+  f.srcdoc = srcdoc; document.body.append(f);
+}
+function printBtn(f) { const b = document.createElement("button"); b.type = "button"; b.textContent = "🖨 Print"; b.onclick = async () => { b.disabled = true; b.textContent = "Preparing…"; try { await f(); } catch (e) { alertBox("The PDF could not be prepared for printing. Use Download PDF and print it from there.", "bad"); } b.disabled = false; b.textContent = "🖨 Print"; }; return b; }
+// A PDF is printed as pictures of its pages: printing a PDF inside a page does not work in every browser.
+async function printPdf(blob, name) {
+  await loadPdfJs();
+  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()) }).promise, urls = []; let size;
+  for (let i = 1; i <= doc.numPages; i++) {
+    const pg = await doc.getPage(i), v = pg.getViewport({ scale: 2.8 }), c = document.createElement("canvas"); size = size || (v.width > v.height ? "landscape" : "portrait");
+    c.width = v.width; c.height = v.height; await pg.render({ canvasContext: c.getContext("2d"), viewport: v, intent: "print" }).promise;
+    urls.push(URL.createObjectURL(await new Promise(ok => c.toBlob(ok, "image/jpeg", .9)))); c.width = 0;
+  }
+  toPrinter({ srcdoc: `<!DOCTYPE html><title>${esc(name)}</title><style>@page{size:A4 ${size};margin:0}body{margin:0}div{height:100vh;break-after:page;display:grid;place-items:center;overflow:hidden}div:last-child{break-after:auto}img{max-width:100%;max-height:100vh}</style>${urls.map(u => `<div><img src="${u}" alt=""></div>`).join("")}` }, name);
+  setTimeout(() => urls.forEach(u => URL.revokeObjectURL(u)), 600000);
+}
+const reportBtns = `<button type="button" data-r="print" title="Print, or save as PDF in the print window" aria-label="Print">🖨<span> Print</span></button><button type="button" data-r="xl" title="Download this report as Excel" aria-label="Excel">⬇<span> Excel</span></button>`;
+function wireReport(box, p, a, parts, what) {
+  box.querySelector("[data-r=print]").onclick = () => printParts(parts(), p, a, fileBase(p, a, what()));
+  box.querySelector("[data-r=xl]").onclick = () => writeExcel(parts(), fileBase(p, a, what()));
+}
+function reportParts(p, a) {
+  const dt = iso => iso ? { d: iso } : "", out = [];
+  const KEY = { "Summary (BRS)": "summary", "Items to action": "todo", "JV Booking": "jv", "Date-wise": "datewise", "Matched": "matched", "Possible matches": "possible", "Bank Statement": "bank", "Ledger": "ledger" };
+  const sheet = (name, title, note, head, rows, widths) => out.push({ key: KEY[name], name, title, note, head, rows, widths });
   const ttl = a.title + " · A/C " + (a.number || "") + " · " + D(p.stmt.from) + " to " + D(p.stmt.to);
   sheet("Summary (BRS)", "Bank Reconciliation Statement: " + a.title, ttl, ["Particulars", "Amount (PKR)", "Entries"],
-    brsRows().map(r => r[0] === "sec" ? [r[1]] : [r[1], R.r2(r[2]), r[3] == null ? "" : r[3]]), [60, 18, 10]);
+    brsRows().map(r => r[0] === "sec" ? [SEC, r[1]] : (r[0] ? [BOLD] : []).concat([r[1], R.r2(r[2]), r[3] == null ? "" : r[3]])), [60, 18, 10]);
   sheet("Items to action", "Items to action", "Book JV = enter in the ledger · Reverse = remove from the ledger · Carry forward = timing item, checked again next period", ["Side", "Date", "Details", "Doc #", "In", "Out", "Type", "Action", "Account head"],
     RES.open.map(it => [it.side === "bank" ? "Bank only" : "Ledger only", dt(it.date), itText(it), it.doc || "", it.dir === "in" ? it.amt : "", it.dir === "out" ? it.amt : "", it.cat, ACT[it.action], it.head]), [12, 13, 70, 14, 12, 12, 26, 22, 40]);
   const jv = R.jvLines(RES, a.ledgerHead || ("Bank A/C " + (a.number || "")));
   sheet("JV Booking", "JV Booking Sheet", "Debit on the bank head raises the ledger bank balance. Enter the system JV number in the last column.", ["JV #", "Date", "Account head", "Narration", "Debit", "Credit", "System JV #"],
-    jv.map(j => [j.jv, dt(j.date), j.head, j.narration, j.debit || "", j.credit || "", ""]).concat([["Total", "", "", "", R.r2(jv.reduce((s, j) => s + j.debit, 0)), R.r2(jv.reduce((s, j) => s + j.credit, 0))]]), [12, 13, 40, 70, 14, 14, 14]);
+    jv.map(j => [j.jv, dt(j.date), j.head, j.narration, j.debit || "", j.credit || "", ""]).concat([[BOLD, "Total", "", "", "", R.r2(jv.reduce((s, j) => s + j.debit, 0)), R.r2(jv.reduce((s, j) => s + j.credit, 0))]]), [12, 13, 40, 70, 14, 14, 14]);
   sheet("Date-wise", "Date-wise comparison", "Running difference = bank balance − ledger balance at the end of the day", ["Date", "Bank in", "Ledger receipts", "Receipts diff.", "Bank out", "Ledger payments", "Payments diff.", "Day's diff.", "Running diff.", "Bank balance"],
     R.datewise(RES).map(g => [dt(g.date), g.bIn, g.lIn, g.inDiff, g.bOut, g.lOut, g.outDiff, g.net, g.cum, g.bal == null ? "" : g.bal]), [13, 13, 14, 13, 13, 14, 13, 12, 13, 14]);
   const T = { exact: "Same date", date: "Date differs", group: "Paid together", jv: "Booked by JV", reversed: "Reversed in ledger", possible: "Possible match" };
@@ -1035,13 +1113,14 @@ function exportExcel(p, a) {
   RES.matches.forEach(m => { const bs = m.bank.map(byId), ls = m.ledger.map(byId), n = Math.max(bs.length, ls.length);
     for (let i = 0; i < n; i++) { const b = bs[i], l = ls[i]; mrows.push([i ? "" : T[m.type] + (m.type === "possible" ? (m.confirmed ? " (confirmed)" : " (not decided)") : ""), b ? dt(b.date) : "", b ? b.text : "", b ? b.amt : "", l ? dt(l.date) : "", l ? itText(l) : "", l ? l.doc : "", l ? l.amt : "", i ? "" : (m.note || "")]); } });
   sheet("Matched", "Matched entries", "", ["Match", "Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Note"], mrows, [18, 13, 60, 13, 13, 60, 14, 13, 30]);
+  sheet("Possible matches", "Possible matches", "Same name and close amount, but not the same amount.", ["Bank date", "Bank particulars", "Bank amount", "Ledger date", "Ledger details", "Doc #", "Ledger amount", "Difference", "Decision"],
+    RES.matches.filter(m => m.type === "possible").map(m => { const b = byId(m.bank[0]), l = byId(m.ledger[0]); return [dt(b.date), b.text, b.amt, dt(l.date), itText(l), l.doc || "", l.amt, m.diff, m.confirmed ? "Same payment" : "Not decided"]; }), [13, 44, 13, 13, 50, 14, 13, 12, 14]);
   const stat = x => { if (!x.m) return x.side === "bank" ? "Bank only" : "Ledger only"; const m = RES.matches.find(y => y.id === x.m); return m.type === "possible" && !m.confirmed ? "Possible" : "Matched"; };
   sheet("Bank Statement", "Bank statement: " + a.title, ttl, ["#", "Date", "Particulars", "Inst. no.", "Debit (out)", "Credit (in)", "Balance", "Status"],
     [["", dt(RES.stmt.from), "Opening balance", "", "", "", RES.stmt.opening, ""]].concat(RES.B.filter(x => !x.bf && !x.synthetic).map(x => [x.n, dt(x.date), x.text, x.inst, x.debit || "", x.credit || "", x.balance, stat(x)])), [6, 13, 70, 12, 13, 13, 14, 12]);
   sheet("Ledger", "Ledger: " + (p.ledgerFile || ""), "Debit = receipt (into the bank), Credit = payment", ["#", "Date", "Details", "Doc #", "Debit (receipt)", "Credit (payment)", "Balance", "Status"],
     [["", dt(RES.ledger.from), "Opening balance", "", "", "", RES.ledger.opening, ""]].concat(RES.L.filter(x => !x.bf && !x.synthetic).map(x => [x.n, dt(x.date), itText(x), x.doc, x.debit || "", x.credit || "", isNaN(x.balance) ? "" : x.balance, stat(x)])), [6, 13, 70, 14, 14, 14, 14, 12]);
-  const name = (a.short || a.title).replace(/[^\w\- ]+/g, "") + " reconciliation " + p.stmt.from + " to " + p.stmt.to + ".xlsx";
-  XLSX.writeFile(wb, name);
+  return out;
 }
 function download(blob, name) { const u = URL.createObjectURL(blob), l = document.createElement("a"); l.href = u; l.download = name; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 
