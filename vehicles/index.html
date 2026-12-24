@@ -6,23 +6,164 @@
 <title>All Vehicles · Rafiq Builders</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--accent:#0f5c7a;color-scheme:light}
-@media (prefers-color-scheme: dark){:root{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--accent:#4fb3d6;color-scheme:dark}}
-body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 "IBM Plex Sans",Arial,sans-serif}
-main{max-width:900px;margin:0 auto;padding:28px 24px}
-a{color:var(--accent);text-decoration:none;font-size:13px}
-h1{font:600 28px/1.2 Fraunces,Georgia,serif;margin:6px 0}
-.box{margin-top:20px;background:var(--card);border:1px dashed var(--line);border-radius:12px;padding:28px;color:var(--muted)}
+:root{--ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#331a18;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#331a18;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 "IBM Plex Sans","Segoe UI",Arial,sans-serif}
+header.app{background:var(--brand);color:#fff;padding:14px 18px 16px}
+header.app .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header.app a{color:#fff;opacity:.9;text-decoration:none;font-size:13px}
+header.app h1{font:600 24px/1.2 Fraunces,Georgia,serif;margin:4px 0 0}
+header.app button{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.35);color:#fff}
+main{max-width:1200px;margin:0 auto;padding:16px 18px 40px;display:grid;gap:12px}
+main>*{min-width:0}
+button,input,select,textarea{font:inherit;color:var(--ink)}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.5}
+:is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.tools,.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input{flex:1 1 220px}
+.chips button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.chips b{font-size:16px;margin-right:5px;font-variant-numeric:tabular-nums}
+.wrap{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+tbody tr:last-child td{border-bottom:0}
+th{background:var(--accent);color:#fff;font-size:12.5px;font-weight:600}
+td.n{font-weight:600}
+td.id{font-variant-numeric:tabular-nums}
+.st{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--warn-bg);color:var(--warn)}
+.st.good{background:var(--good-bg);color:var(--good)}.st.bad{background:var(--bad-bg);color:var(--bad)}
+.note{color:var(--muted);font-size:13px;margin:0}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:10px}
+.panel h2{margin:0;font-size:17px}
+.panel textarea{width:100%;min-height:110px}
+.err{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:8px 12px}
+@media (max-width:640px){
+  .wrap{background:none;border:0;overflow:visible}
+  table,tbody{display:block}thead{display:none}
+  tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  td{border:0;padding:0;white-space:normal;overflow-wrap:anywhere}
+  td::before{content:attr(data-h);display:block;font-size:11.5px;font-weight:400;color:var(--muted)}
+}
+@media print{header.app .top,.tools,.chips,.no-print{display:none!important}header.app{background:none;color:#000;padding:0 0 8px}body{background:#fff}main{padding:0;max-width:none}.wrap{border:0}th{background:none;color:#000;border-bottom:2px solid #000}}
 </style>
 <script src="../auth.js?v=2"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("vehicles");</script>
 <link rel="manifest" href="../manifest.webmanifest"><meta name="theme-color" content="#534AB7"><link rel="apple-touch-icon" href="../icons/apple-touch-icon.png"><link rel="icon" href="../icons/icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Rafiq Builders"><script>if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("../sw.js",{scope:"../"}).catch(()=>{}));</script>
 </head>
 <body>
-<main>
-  <a href="../">← Dashboard</a>
+<header class="app">
+  <div class="top"><a href="../">← Dashboard</a><button type="button" data-rb-theme aria-label="Colour scheme">🎨 Colours</button></div>
   <h1>All Vehicles</h1>
-  <div class="box">This tool is being set up. Vehicle records will appear here.</div>
+</header>
+<main>
+  <div class="err" id="err" role="alert" hidden></div>
+  <p class="note" id="loading" role="status">Loading vehicles…</p>
+
+  <section id="list" hidden aria-label="Vehicle list" style="display:grid;gap:12px">
+    <div class="chips" id="chips"></div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search vehicle number, E-Tag ID or owner" aria-label="Search vehicles">
+      <select id="owner" aria-label="Owner"></select>
+      <select id="type" aria-label="Vehicle type"></select>
+      <button type="button" id="print">Print</button>
+      <button type="button" id="refresh">Refresh</button>
+      <button type="button" id="again" hidden>Paste a new copy</button>
+    </div>
+    <div class="wrap"><table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+    <p class="note" id="foot"></p>
+  </section>
+
+  <section class="panel" id="paste" hidden>
+    <h2>Add the vehicle list</h2>
+    <p class="note">The Google Sheet is not linked to this page yet. Until it is, open the E-Tag-ID sheet, select the whole table with its heading row, copy it (Ctrl+C) and paste it below (Ctrl+V). The list is saved on this computer only.</p>
+    <textarea id="text" aria-label="Copied vehicle table" placeholder="Paste the copied table here"></textarea>
+    <div class="tools"><button type="button" class="primary" id="save">Show vehicles</button><button type="button" id="cancel" hidden>Cancel</button></div>
+  </section>
 </main>
+<script>
+(function(){
+"use strict";
+const S=RBAuth.session(); if(!RBAuth.allowed(S,"vehicles"))return;
+const $=id=>document.getElementById(id), KEY="rb-vehicles-v1";
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const COLS=[["Number","Vehicle number"],["Owner Name","Owner"],["Car/Bike","Type"],["E-Tag-ID","E-Tag ID"],["Register Date","Register date"],["Due Date","Due date"],["Status","Status"]];
+const ORDER=["Expired","Due Soon","No E-Tag ID","Date Missing","Active"];
+let rows=[], status="", saved=null;
+
+// Table (heading row first) -> one object per vehicle, matched by heading so column order does not matter.
+function toRows(table){
+  const norm=s=>String(s==null?"":s).trim();
+  const h=table.findIndex(r=>r.some(c=>norm(c)==="Number")&&r.some(c=>norm(c)==="E-Tag-ID"));
+  if(h<0)throw new Error('The heading row was not found. Copy the table together with its headings ("E-Tag-ID", "Number", "Owner Name"…).');
+  const at=COLS.map(([k])=>table[h].findIndex(c=>norm(c)===k));
+  return table.slice(h+1).map(r=>{const o={};COLS.forEach(([k],i)=>o[k]=at[i]<0?"":norm(r[at[i]]));return o;}).filter(o=>o.Number);
+}
+function error(t){$("err").textContent=t||"";$("err").hidden=!t;}
+function options(id,label,key){
+  const el=$(id),keep=el.value,v=[...new Set(rows.map(r=>r[key]).filter(Boolean))].sort();
+  el.innerHTML=`<option value="">${label}</option>`+v.map(x=>`<option>${esc(x)}</option>`).join("");
+  el.value=v.includes(keep)?keep:"";
+}
+function show(list,source){
+  rows=list;
+  $("loading").hidden=true;$("paste").hidden=true;$("list").hidden=false;
+  $("again").hidden=!saved;
+  $("foot").textContent=source;
+  options("owner","All owners","Owner Name");options("type","All types","Car/Bike");
+  if(!rows.some(r=>r.Status===status))status="";
+  draw();
+}
+function draw(){
+  const names=[...new Set(rows.map(r=>r.Status).filter(Boolean))].sort((a,b)=>(ORDER.indexOf(a)+99)%99-(ORDER.indexOf(b)+99)%99);
+  $("chips").innerHTML=[["","All vehicles",rows.length]].concat(names.map(n=>[n,n,rows.filter(r=>r.Status===n).length]))
+    .map(([v,t,n])=>`<button type="button" data-s="${esc(v)}" aria-pressed="${v===status}"><b>${n}</b>${esc(t)}</button>`).join("");
+  const plain=s=>s.toLowerCase().replace(/[\s-]/g,""), q=plain($("q").value), o=$("owner").value, t=$("type").value;
+  const seen=rows.filter(r=>(!status||r.Status===status)&&(!o||r["Owner Name"]===o)&&(!t||r["Car/Bike"]===t)&&(!q||["Number","E-Tag-ID","Owner Name"].some(k=>plain(r[k]).includes(q))));
+  const cell=(r,k)=>k!=="Status"?esc(r[k])||"–":r[k]?`<span class="st ${r[k]==="Active"?"good":r[k]==="Expired"?"bad":""}">${esc(r[k])}</span>`:"–";
+  $("rows").innerHTML=seen.map(r=>"<tr>"+COLS.map(([k,h])=>`<td data-h="${h}" class="${k==="Number"?"n":k==="E-Tag-ID"?"id":""}">${cell(r,k)}</td>`).join("")+"</tr>").join("")
+    ||`<tr><td colspan="${COLS.length}">No vehicle matches this search.</td></tr>`;
+}
+function askPaste(){ $("loading").hidden=true;$("list").hidden=true;$("paste").hidden=false;$("cancel").hidden=!saved; }
+const showSaved=()=>show(saved.rows,`Copied from the sheet on ${saved.on}. Saved on this computer only.`);
+
+async function load(){
+  error("");$("refresh").disabled=true;
+  try{saved=JSON.parse(localStorage.getItem(KEY));}catch(e){saved=null;}
+  try{
+    const j=await RBAuth.call("vehicles");
+    saved=null;localStorage.removeItem(KEY);
+    show(toRows(j.table),"Read from the Google Sheet. Make changes in the sheet, then press Refresh.");
+  }catch(e){
+    const unlinked=/Unknown action|not linked|demo mode/i.test(e.message);
+    if(!unlinked)error("The vehicle list could not be read from the Google Sheet: "+e.message);
+    if(saved)showSaved();else if(unlinked)askPaste();else if(rows.length)draw();else $("loading").textContent="No vehicles to show. Reload the page to try again.";
+  }finally{$("refresh").disabled=false;}
+}
+$("save").onclick=()=>{
+  try{
+    const list=toRows($("text").value.split(/\r?\n/).map(l=>l.split("\t")));
+    if(!list.length)throw new Error("No vehicles were found under the headings.");
+    saved={rows:list,on:new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})};
+    localStorage.setItem(KEY,JSON.stringify(saved));
+    error("");$("text").value="";showSaved();
+  }catch(e){error(e.message);}
+};
+$("head").innerHTML=COLS.map(([,h])=>`<th scope="col">${h}</th>`).join("");
+$("again").onclick=askPaste;$("cancel").onclick=()=>{error("");showSaved();};
+$("refresh").onclick=load;$("print").onclick=()=>window.print();
+$("q").oninput=$("owner").onchange=$("type").onchange=draw;
+$("chips").onclick=e=>{const b=e.target.closest("button");if(b){status=b.dataset.s;draw();}};
+load();
+})();
+</script>
 </body>
 </html>
