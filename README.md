@@ -16,12 +16,18 @@ Tools dashboard: https://devlopersoftware9-dev.github.io/Rafiq-Builders/
 | Mali & House Cleaning Roster | `roster/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/roster/ |
 | Bank Reconciliation | `bank-reconciliation/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/bank-reconciliation/ |
 | Vendor Reconciliation | `vendor-reconciliation/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vendor-reconciliation/ |
-| All Vehicles (placeholder) | `vehicles/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vehicles/ |
+| All Vehicles | `vehicles/` | https://devlopersoftware9-dev.github.io/Rafiq-Builders/vehicles/ |
 
 ### Adding a new tool
 1. Create a folder for it (e.g. `bank-reconciliation/`) with its own `index.html`.
 2. Add one entry to the `TOOLS` list in the root `index.html`.
 3. Link back to the dashboard from the tool with `<a href="../">`.
+
+## All Vehicles
+Read-only list of the company vehicles (number, owner, type, E-Tag ID, register date, due date, status) with
+search, filters and print. The data stays in the Google Sheet tab *E-Tag-ID* and is never put in this repository.
+To link it, set `VEHICLE_SHEET_ID` in the deployed Apps Script (`roster/apps-script/Code.gs`) and deploy a new
+version. Until then the page lets the user paste a copy of the table, saved in that browser only.
 
 ## Cheque Printer
 

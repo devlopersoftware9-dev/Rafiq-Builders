@@ -26,6 +26,10 @@ const T_HEAD = ['Area', 'Worker', 'Days'];
 const USER_HEAD = ['Name', 'Role', 'PIN', 'Active', 'Access'];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TZ = 'Asia/Karachi';
+// All Vehicles page: ID of the Google Sheet that has the vehicle list (the long code in its link) and its tab.
+// Fill the ID in only in the deployed script; this repository is public.
+const VEHICLE_SHEET_ID = '';
+const VEHICLE_TAB = 'E-Tag-ID';
 
 function setup() {
   const ss = SpreadsheetApp.getActive();
@@ -73,6 +77,7 @@ function handle_(q) {
       case 'users': need_(user, 'admin'); return out_({ ok: true, users: users_() });
       case 'saveUser': need_(user, 'admin'); saveUser_(q.user); return out_({ ok: true });
       case 'deleteUser': need_(user, 'admin'); if (q.name === user.name) throw new Error('You cannot delete yourself'); deleteUser_(q.name); return out_({ ok: true });
+      case 'vehicles': access_(user, 'vehicles'); return out_({ ok: true, table: vehicles_() });
       case 'list': return out_({ ok: true, rows: list_(q.tab, q) });
       case 'template': return out_({ ok: true, lines: template_(q.tab) });
       case 'saveTemplate': need_(user, 'admin', 'supervisor'); saveTemplate_(q.tab, q.lines); return out_({ ok: true });
@@ -106,6 +111,17 @@ function auth_(pin) {
   return null;
 }
 function need_(user, ...roles) { if (roles.indexOf(user.role) < 0) throw new Error('Your role (' + user.role + ') cannot do this.'); }
+function access_(user, tool) {
+  const a = user.access.toLowerCase().split(/[,\s]+/);
+  if (user.role !== 'admin' && a.indexOf('all') < 0 && a.indexOf(tool) < 0) throw new Error('You do not have access to this tool.');
+}
+// The vehicle tab as shown in the sheet, heading row included. Read only.
+function vehicles_() {
+  if (!VEHICLE_SHEET_ID) throw new Error('Vehicle sheet is not linked');
+  const sh = SpreadsheetApp.openById(VEHICLE_SHEET_ID).getSheetByName(VEHICLE_TAB);
+  if (!sh) throw new Error('The tab "' + VEHICLE_TAB + '" was not found');
+  return sh.getDataRange().getDisplayValues();
+}
 
 function sheet_(tab) {
   if (TABS.indexOf(tab) < 0) throw new Error('Unknown tab');
