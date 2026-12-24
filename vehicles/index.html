@@ -42,12 +42,25 @@ td.id{font-variant-numeric:tabular-nums}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:10px}
 .panel h2{margin:0;font-size:17px}
 .panel textarea{width:100%;min-height:110px}
+.warnbox{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.warnbox span{flex:1 1 260px}
+.link{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline}
+td .edit{padding:3px 10px;font-size:12.5px}
+dialog{border:0;border-radius:14px;padding:0;width:min(480px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,20,30,.5)}
+#form{display:grid;gap:12px;padding:18px}
+#form h2{margin:0;font-size:18px}
+#form label{display:grid;gap:3px;font-size:12.5px;font-weight:500;color:var(--muted)}
+#form .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#form input,#form select{width:100%;min-width:0}
+#form .tools{justify-content:flex-end}
 .err{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:8px 12px}
 @media (max-width:640px){
   .wrap{background:none;border:0;overflow:visible}
   table,tbody{display:block}thead{display:none}
   tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
   td{border:0;padding:0;white-space:normal;overflow-wrap:anywhere}
+  td.act{align-self:end}td.act::before{display:none}
   td::before{content:attr(data-h);display:block;font-size:11.5px;font-weight:400;color:var(--muted)}
 }
 @media print{header.app .top,.tools,.chips,.no-print{display:none!important}header.app{background:none;color:#000;padding:0 0 8px}body{background:#fff}main{padding:0;max-width:none}.wrap{border:0}th{background:none;color:#000;border-bottom:2px solid #000}}
@@ -65,6 +78,8 @@ td.id{font-variant-numeric:tabular-nums}
   <div class="err" id="err" role="alert" hidden></div>
   <p class="note" id="loading" role="status">Loading vehicles…</p>
 
+  <div class="warnbox no-print" id="pend" hidden><span id="pendText"></span><button type="button" id="send">Send to Google Sheet</button><button type="button" id="drop">Discard</button></div>
+
   <section id="list" hidden aria-label="Vehicle list" style="display:grid;gap:12px">
     <div class="chips" id="chips"></div>
     <div class="tools">
@@ -73,21 +88,37 @@ td.id{font-variant-numeric:tabular-nums}
       <select id="type" aria-label="Vehicle type"></select>
       <button type="button" id="print">Print</button>
       <button type="button" id="refresh">Refresh</button>
-      <button type="button" id="again" hidden>Paste a new copy</button>
     </div>
     <div class="wrap"><table>
       <thead><tr id="head"></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
-    <p class="note" id="foot"></p>
+    <div class="no-print"><button type="button" class="primary" id="add">+ Add vehicle</button></div>
+    <p class="note"><span id="foot"></span> <button type="button" class="link no-print" id="again" hidden>Paste a new copy</button></p>
   </section>
 
   <section class="panel" id="paste" hidden>
     <h2>Add the vehicle list</h2>
     <p class="note">The Google Sheet is not linked to this page yet. Until it is, open the E-Tag-ID sheet, select the whole table with its heading row, copy it (Ctrl+C) and paste it below (Ctrl+V). The list is saved on this computer only.</p>
     <textarea id="text" aria-label="Copied vehicle table" placeholder="Paste the copied table here"></textarea>
-    <div class="tools"><button type="button" class="primary" id="save">Show vehicles</button><button type="button" id="cancel" hidden>Cancel</button></div>
+    <div class="tools"><button type="button" class="primary" id="save">Show vehicles</button><button type="button" id="cancel" hidden>Cancel</button><button type="button" id="addFirst">Add vehicles one by one</button></div>
   </section>
+
+  <dialog id="dlg" aria-labelledby="dlgTitle"><form id="form">
+    <h2 id="dlgTitle"></h2>
+    <div class="err" id="formErr" role="alert" hidden></div>
+    <div class="two">
+      <label>Vehicle number<input id="fNumber" required maxlength="30" placeholder="ABC-123" autocomplete="off"></label>
+      <label>Type<select id="fType"></select></label>
+    </div>
+    <label>Owner<input id="fOwner" required maxlength="60" list="owners" autocomplete="off"></label><datalist id="owners"></datalist>
+    <div class="two">
+      <label>E-Tag ID<input id="fTag" inputmode="numeric" pattern="[0-9]*" title="Digits only" maxlength="20" autocomplete="off"></label>
+      <label>Register date<input id="fDate" type="date"></label>
+    </div>
+    <p class="note">E-Tag ID and date can be added later. The due date is one year after the register date.</p>
+    <div class="tools"><button type="button" id="formCancel">Cancel</button><button type="submit" class="primary" id="formSave">Save</button></div>
+  </form></dialog>
 </main>
 <script>
 (function(){
@@ -97,7 +128,43 @@ const $=id=>document.getElementById(id), KEY="rb-vehicles-v1";
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const COLS=[["Number","Vehicle number"],["Owner Name","Owner"],["Car/Bike","Type"],["E-Tag-ID","E-Tag ID"],["Register Date","Register date"],["Due Date","Due date"],["Status","Status"]];
 const ORDER=["Expired","Due Soon","No E-Tag ID","Date Missing","Active"];
-let rows=[], status="", saved=null;
+const PKEY="rb-vehicles-pending-v1", TYPES=["Car","Bike","Dala","4 By 4"], MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+// base: vehicles from the sheet or the pasted copy. pending: entries made here that the Google Sheet does not have yet,
+// each {old: number before the change ("" for a new vehicle), v: the fields that were filled in or changed}.
+let rows=[], status="", saved=null, base=[], pending=[], linked=false, source="", editing=null;
+
+const plain=s=>String(s||"").toLowerCase().replace(/[\s-]/g,"");
+const at=(list,number)=>list.findIndex(r=>plain(r.Number)===plain(number));
+const pad=n=>String(n).padStart(2,"0");
+function toIso(s){
+  let m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(s||"");if(m)return s;
+  m=/^(\d{1,2})[-\/ ]([a-z]{3})[a-z]*[-\/ ](\d{4})$/i.exec(String(s||"").trim());
+  const i=m?MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase()):-1;
+  return i<0?"":`${m[3]}-${pad(i+1)}-${pad(m[1])}`;
+}
+const toText=iso=>iso?`${iso.slice(8)}-${MON[+iso.slice(5,7)-1]}-${iso.slice(0,4)}`:"";
+// Same rules as the Due Date and Status formulas in the sheet.
+function derive(r){
+  const reg=toIso(r["Register Date"]);let due="";
+  if(reg){const y=+reg.slice(0,4)+1,m=+reg.slice(5,7),d=Math.min(+reg.slice(8),new Date(y,m,0).getDate());due=`${y}-${pad(m)}-${pad(d)}`;}
+  const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;};
+  r["Due Date"]=toText(due);
+  r.Status=!r["E-Tag-ID"]?"No E-Tag ID":!reg?"Date Missing":due<day(0)?"Expired":due<=day(30)?"Due Soon":"Active";
+  return r;
+}
+function keepPending(){localStorage.setItem(PKEY,JSON.stringify(pending));}
+// Shows base with the pending entries applied; entries the base already contains are finished and dropped.
+function render(){
+  const n=pending.length;
+  pending=pending.filter(p=>{const r=base[at(base,p.v.Number||p.old)];return !r||Object.keys(p.v).some(k=>r[k]!==p.v[k]);});
+  if(pending.length!==n)keepPending();
+  const list=base.map(r=>({...r}));
+  pending.forEach(p=>{const i=at(list,p.old||p.v.Number),empty=Object.fromEntries(COLS.map(([k])=>[k,""]));
+    const r=derive({...(i<0?{...empty,Number:p.old}:list[i]),...p.v});if(i<0)list.push(r);else list[i]=r;});
+  $("pend").hidden=!linked||!pending.length;
+  $("pendText").textContent=pending.length+(pending.length===1?" entry was":" entries were")+" saved on this computer and not in the Google Sheet yet.";
+  show(list);
+}
 
 // Table (heading row first) -> one object per vehicle, matched by heading so column order does not matter.
 function toRows(table){
@@ -113,10 +180,10 @@ function options(id,label,key){
   el.innerHTML=`<option value="">${label}</option>`+v.map(x=>`<option>${esc(x)}</option>`).join("");
   el.value=v.includes(keep)?keep:"";
 }
-function show(list,source){
+function show(list){
   rows=list;
   $("loading").hidden=true;$("paste").hidden=true;$("list").hidden=false;
-  $("again").hidden=!saved;
+  $("again").hidden=linked;
   $("foot").textContent=source;
   options("owner","All owners","Owner Name");options("type","All types","Car/Bike");
   if(!rows.some(r=>r.Status===status))status="";
@@ -126,38 +193,92 @@ function draw(){
   const names=[...new Set(rows.map(r=>r.Status).filter(Boolean))].sort((a,b)=>(ORDER.indexOf(a)+99)%99-(ORDER.indexOf(b)+99)%99);
   $("chips").innerHTML=[["","All vehicles",rows.length]].concat(names.map(n=>[n,n,rows.filter(r=>r.Status===n).length]))
     .map(([v,t,n])=>`<button type="button" data-s="${esc(v)}" aria-pressed="${v===status}"><b>${n}</b>${esc(t)}</button>`).join("");
-  const plain=s=>s.toLowerCase().replace(/[\s-]/g,""), q=plain($("q").value), o=$("owner").value, t=$("type").value;
+  const q=plain($("q").value), o=$("owner").value, t=$("type").value;
   const seen=rows.filter(r=>(!status||r.Status===status)&&(!o||r["Owner Name"]===o)&&(!t||r["Car/Bike"]===t)&&(!q||["Number","E-Tag-ID","Owner Name"].some(k=>plain(r[k]).includes(q))));
   const cell=(r,k)=>k!=="Status"?esc(r[k])||"–":r[k]?`<span class="st ${r[k]==="Active"?"good":r[k]==="Expired"?"bad":""}">${esc(r[k])}</span>`:"–";
-  $("rows").innerHTML=seen.map(r=>"<tr>"+COLS.map(([k,h])=>`<td data-h="${h}" class="${k==="Number"?"n":k==="E-Tag-ID"?"id":""}">${cell(r,k)}</td>`).join("")+"</tr>").join("")
-    ||`<tr><td colspan="${COLS.length}">No vehicle matches this search.</td></tr>`;
+  $("rows").innerHTML=seen.map(r=>"<tr>"+COLS.map(([k,h])=>`<td data-h="${h}" class="${k==="Number"?"n":k==="E-Tag-ID"?"id":""}">${cell(r,k)}</td>`).join("")+`<td class="act no-print"><button type="button" class="edit" data-n="${esc(r.Number)}" aria-label="Edit ${esc(r.Number)}">Edit</button></td></tr>`).join("")
+    ||`<tr><td colspan="${COLS.length+1}">${rows.length?"No vehicle matches this search.":"No vehicles yet."}</td></tr>`;
 }
-function askPaste(){ $("loading").hidden=true;$("list").hidden=true;$("paste").hidden=false;$("cancel").hidden=!saved; }
-const showSaved=()=>show(saved.rows,`Copied from the sheet on ${saved.on}. Saved on this computer only.`);
+function askPaste(){ $("loading").hidden=true;$("list").hidden=true;$("paste").hidden=false;$("cancel").hidden=!rows.length; }
+function showSaved(){
+  base=saved?saved.rows:[];
+  source=(saved?`Copied from the sheet on ${saved.on}. `:"")+"Saved on this computer only.";
+  render();
+}
+function fromSheet(table){
+  base=toRows(table);linked=true;
+  source="Read from the Google Sheet. Vehicles added or edited here are saved in the sheet.";
+  saved=null;localStorage.removeItem(KEY);render();
+}
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}};
 
 async function load(){
   error("");$("refresh").disabled=true;
-  try{saved=JSON.parse(localStorage.getItem(KEY));}catch(e){saved=null;}
+  saved=read(KEY,null);pending=read(PKEY,[]);
   try{
-    const j=await RBAuth.call("vehicles");
-    saved=null;localStorage.removeItem(KEY);
-    show(toRows(j.table),"Read from the Google Sheet. Make changes in the sheet, then press Refresh.");
+    fromSheet((await RBAuth.call("vehicles")).table);
   }catch(e){
     const unlinked=/Unknown action|not linked|demo mode/i.test(e.message);
-    if(!unlinked)error("The vehicle list could not be read from the Google Sheet: "+e.message);
-    if(saved)showSaved();else if(unlinked)askPaste();else if(rows.length)draw();else $("loading").textContent="No vehicles to show. Reload the page to try again.";
+    if(unlinked)linked=false;else error("The vehicle list could not be read from the Google Sheet: "+e.message);
+    if(linked)render();else if(saved||pending.length)showSaved();else if(unlinked)askPaste();else $("loading").textContent="No vehicles to show. Reload the page to try again.";
   }finally{$("refresh").disabled=false;}
 }
+// Writes one pending entry to the Google Sheet; it stays pending if that fails.
+async function send(p){
+  const j=await RBAuth.call("saveVehicle",{old:p.old,vehicle:p.v});
+  pending=pending.filter(x=>x!==p);keepPending();fromSheet(j.table);
+}
+async function sendAll(list){
+  error("");$("send").disabled=true;
+  try{for(const p of list)await send(p);}
+  catch(e){error("Saved on this computer, but not in the Google Sheet: "+(/Unknown action/.test(e.message)?"the Apps Script needs the latest code.":e.message));render();}
+  finally{$("send").disabled=false;}
+}
+function openForm(number){
+  editing=number?rows[at(rows,number)]:null;const r=editing||{};
+  $("dlgTitle").textContent=editing?"Edit "+r.Number:"Add vehicle";
+  const types=[...new Set(TYPES.concat(r["Car/Bike"]||[]))];
+  $("fType").innerHTML=types.map(t=>`<option>${esc(t)}</option>`).join("");$("fType").value=r["Car/Bike"]||"Car";
+  $("owners").innerHTML=[...new Set(rows.map(x=>x["Owner Name"]))].map(o=>`<option value="${esc(o)}">`).join("");
+  $("fNumber").value=r.Number||"";$("fOwner").value=r["Owner Name"]||"";$("fTag").value=r["E-Tag-ID"]||"";$("fDate").value=toIso(r["Register Date"]);
+  $("formErr").hidden=true;$("dlg").showModal();$("fNumber").focus();
+}
+$("form").onsubmit=async e=>{
+  e.preventDefault();
+  const text=id=>$(id).value.trim().replace(/\s+/g," ");
+  const v={Number:text("fNumber").toUpperCase(),"Owner Name":text("fOwner"),"Car/Bike":$("fType").value,"E-Tag-ID":text("fTag"),"Register Date":toText($("fDate").value)};
+  const old=editing?editing.Number:"", fail=t=>{$("formErr").textContent=t;$("formErr").hidden=false;};
+  if(!plain(v.Number)||!v["Owner Name"])return fail("Vehicle number and owner are required.");
+  if(editing&&v.Number===old.toUpperCase())v.Number=old;
+  const twin=rows.find(r=>r!==editing&&plain(r.Number)===plain(v.Number));
+  if(twin)return fail(`${twin.Number} is already in the list. Use Edit on that vehicle.`);
+  const tag=v["E-Tag-ID"]&&rows.find(r=>r!==editing&&r["E-Tag-ID"]===v["E-Tag-ID"]);
+  if(tag)return fail(`This E-Tag ID is already on ${tag.Number}.`);
+  // For an edit keep only what changed, so a date this page cannot read is never cleared by accident.
+  if(editing){
+    const was={...editing,"Register Date":toText(toIso(editing["Register Date"]))};
+    Object.keys(v).forEach(k=>{if(v[k]===was[k])delete v[k];});
+    if(!Object.keys(v).length){$("dlg").close();return;}
+  }
+  let p=old&&pending.find(x=>plain(x.v.Number||x.old)===plain(old));
+  if(p)Object.assign(p.v,v);else pending.push(p={old,v});
+  keepPending();$("dlg").close();render();
+  if(linked)await sendAll([p]);
+};
 $("save").onclick=()=>{
   try{
     const list=toRows($("text").value.split(/\r?\n/).map(l=>l.split("\t")));
     if(!list.length)throw new Error("No vehicles were found under the headings.");
     saved={rows:list,on:new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric"})};
     localStorage.setItem(KEY,JSON.stringify(saved));
-    error("");$("text").value="";showSaved();
+    linked=false;error("");$("text").value="";showSaved();
   }catch(e){error(e.message);}
 };
-$("head").innerHTML=COLS.map(([,h])=>`<th scope="col">${h}</th>`).join("");
+$("head").innerHTML=COLS.map(([,h])=>`<th scope="col">${h}</th>`).join("")+'<th class="no-print"><span aria-label="Edit"></span></th>';
+$("add").onclick=$("addFirst").onclick=()=>openForm();$("formCancel").onclick=()=>$("dlg").close();
+$("rows").onclick=e=>{const b=e.target.closest(".edit");if(b)openForm(b.dataset.n);};
+$("send").onclick=()=>sendAll(pending.slice());
+$("drop").onclick=()=>{if(confirm("Discard the entries that are not in the Google Sheet?")){pending=[];keepPending();render();}};
 $("again").onclick=askPaste;$("cancel").onclick=()=>{error("");showSaved();};
 $("refresh").onclick=load;$("print").onclick=()=>window.print();
 $("q").oninput=$("owner").onchange=$("type").onchange=draw;
