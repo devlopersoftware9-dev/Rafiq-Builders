@@ -6,46 +6,60 @@
 <title>All Vehicles · Rafiq Builders</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;color-scheme:light}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#331a18;color-scheme:dark}}
-:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#331a18;color-scheme:dark}
+:root{--ink:#16243a;--muted:#5b6678;--paper:#f4f6f8;--card:#fff;--line:#d7dde5;--good:#15803d;--good-bg:#e7f6ec;--warn:#a35a00;--warn-bg:#fff3e0;--bad:#b42318;--bad-bg:#fde8e6;--todo:#475a75;--todo-bg:#e9eef5;--hover:#f3f7fb;--accent-text:var(--accent);color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#331a18;--todo:#a9b9cf;--todo-bg:#232e3d;--hover:#1c2531;--accent-text:color-mix(in srgb,var(--accent) 45%,#fff);color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#e6ebf2;--muted:#9aa6b8;--paper:#0f141b;--card:#171e28;--line:#2a3442;--good:#5bc58a;--good-bg:#12291b;--warn:#f0b35a;--warn-bg:#2d2414;--bad:#f07a70;--bad-bg:#331a18;--todo:#a9b9cf;--todo-bg:#232e3d;--hover:#1c2531;--accent-text:color-mix(in srgb,var(--accent) 45%,#fff);color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 "IBM Plex Sans","Segoe UI",Arial,sans-serif}
-header.app{background:var(--brand);color:#fff;padding:14px 18px 16px}
+header.app{background:var(--brand);color:#fff;padding:14px 18px 22px}
+header.app>*{max-width:1164px;margin-inline:auto}
 header.app .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 header.app a{color:#fff;opacity:.9;text-decoration:none;font-size:13px}
-header.app h1{font:600 24px/1.2 Fraunces,Georgia,serif;margin:4px 0 0}
+header.app h1{font:600 30px/1.2 Fraunces,Georgia,serif;margin-block:8px 0}
+header.app p{margin-block:2px 0;font-size:14px;opacity:.88}
 header.app button{background:rgba(255,255,255,.15);border-color:rgba(255,255,255,.35);color:#fff}
-main{max-width:1200px;margin:0 auto;padding:16px 18px 40px;display:grid;gap:12px}
+main{max-width:1200px;margin:0 auto;padding:20px 18px 40px;display:grid;gap:16px}
 main>*{min-width:0}
 button,input,select,textarea{font:inherit;color:var(--ink)}
 button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:7px 12px;cursor:pointer}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:not(.primary,.link):hover{border-color:var(--accent)}
+button.primary{font-weight:600;background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.5}
 :is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input,select,textarea{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .tools,.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .tools input{flex:1 1 220px}
-.chips button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
-.chips b{font-size:16px;margin-right:5px;font-variant-numeric:tabular-nums}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.chips button{display:grid;gap:2px;text-align:left;padding:12px 16px;border-radius:12px;color:var(--muted);font-size:13px;font-weight:500}
+.chips b{font-size:26px;line-height:1.15;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.chips span{display:flex;align-items:center;gap:7px}
+.chips button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft);color:var(--ink)}
 .wrap{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
 table{border-collapse:collapse;width:100%}
-th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
 tbody tr:last-child td{border-bottom:0}
-th{background:var(--accent);color:#fff;font-size:12.5px;font-weight:600}
-td.n{font-weight:600}
+tbody tr:hover{background:var(--hover)}
+th{background:var(--accent);color:#fff;font-size:13px;font-weight:600;padding-block:12px}
 td.id{font-variant-numeric:tabular-nums}
-.st{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--warn-bg);color:var(--warn)}
-.st.good{background:var(--good-bg);color:var(--good)}.st.bad{background:var(--bad-bg);color:var(--bad)}
+td.act{text-align:right}
+.none{color:var(--muted);font-size:13px}
+/* Vehicle number drawn as a number plate, the same in light and dark. */
+.plate{display:inline-block;min-width:104px;padding:3px 10px;border:1.5px solid #26303d;border-radius:6px;background:#fff;color:#141b25;box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 3px #c9d1db;font-weight:600;letter-spacing:.05em;text-align:center;font-variant-numeric:tabular-nums}
+/* Red, amber and green are only for tags with a date; missing details stay neutral with a hollow dot. */
+.st{--c:var(--todo);--b:var(--todo-bg)}
+.st.good{--c:var(--good);--b:var(--good-bg)}.st.soon{--c:var(--warn);--b:var(--warn-bg)}.st.bad{--c:var(--bad);--b:var(--bad-bg)}
+td .st{display:inline-flex;align-items:center;gap:7px;padding:3px 11px 3px 9px;border-radius:99px;font-size:12.5px;font-weight:600;background:var(--b);color:var(--c)}
+.st::before{content:"";flex:none;width:8px;height:8px;border-radius:50%;border:2px solid var(--c)}
+:is(.good,.soon,.bad).st::before{background:var(--c)}
 .note{color:var(--muted);font-size:13px;margin:0}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:10px}
 .panel h2{margin:0;font-size:17px}
 .panel textarea{width:100%;min-height:110px}
 .warnbox{background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .warnbox span{flex:1 1 260px}
-.link{border:0;background:none;padding:0;color:var(--accent);text-decoration:underline}
-td .edit{padding:3px 10px;font-size:12.5px}
+.link{border:0;background:none;padding:0;color:var(--accent-text);text-decoration:underline}
+td .edit{padding:4px 14px;font-size:13px;font-weight:500;color:var(--accent-text)}
 dialog{border:0;border-radius:14px;padding:0;width:min(480px,94vw);background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog::backdrop{background:rgba(10,20,30,.5)}
 #form{display:grid;gap:12px;padding:18px}
@@ -55,15 +69,19 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 #form input,#form select{width:100%;min-width:0}
 #form .tools{justify-content:flex-end}
 .err{background:var(--bad-bg);color:var(--bad);border-radius:8px;padding:8px 12px}
-@media (max-width:640px){
+@media screen and (max-width:900px){
   .wrap{background:none;border:0;overflow:visible}
-  table,tbody{display:block}thead{display:none}
-  tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  table{display:block}tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}thead{display:none}
+  tbody tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  tbody tr:hover{background:var(--card)}
   td{border:0;padding:0;white-space:normal;overflow-wrap:anywhere}
-  td.act{align-self:end}td.act::before{display:none}
   td::before{content:attr(data-h);display:block;font-size:11.5px;font-weight:400;color:var(--muted)}
+  td.n{order:-2}td.s{order:-1;justify-self:end;align-self:center}td.act{align-self:end}
+  :is(td.n,td.s,td.act,td[colspan])::before{display:none}td[colspan]{grid-column:1/-1}
+  .chips{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}.chips button{padding:10px 14px}
+  .tools input{flex-basis:100%}.tools select{flex:1 1 40%;min-width:0}
 }
-@media print{header.app .top,.tools,.chips,.no-print{display:none!important}header.app{background:none;color:#000;padding:0 0 8px}body{background:#fff}main{padding:0;max-width:none}.wrap{border:0}th{background:none;color:#000;border-bottom:2px solid #000}}
+@media print{header.app .top,.tools,.chips,.no-print{display:none!important}header.app{background:none;color:#000;padding:0 0 8px}header.app>*{max-width:none}body{background:#fff}main{padding:0;max-width:none}.wrap{border:0}th{background:none;color:#000;border-bottom:2px solid #000}.plate{border:0;box-shadow:none;padding:0;min-width:0}td .st{padding:0;background:none;color:#000}}
 </style>
 <script src="../auth.js?v=2"></script><script src="../theme.js?v=1"></script>
 <script>RBAuth.guard("vehicles");</script>
@@ -73,6 +91,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 <header class="app">
   <div class="top"><a href="../">← Dashboard</a><button type="button" data-rb-theme aria-label="Colour scheme">🎨 Colours</button></div>
   <h1>All Vehicles</h1>
+  <p>E-Tag register: who owns each vehicle and when its tag is due</p>
 </header>
 <main>
   <div class="err" id="err" role="alert" hidden></div>
@@ -80,7 +99,7 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
 
   <div class="warnbox no-print" id="pend" hidden><span id="pendText"></span><button type="button" id="send">Send to Google Sheet</button><button type="button" id="drop">Discard</button></div>
 
-  <section id="list" hidden aria-label="Vehicle list" style="display:grid;gap:12px">
+  <section id="list" hidden aria-label="Vehicle list" style="display:grid;gap:16px">
     <div class="chips" id="chips"></div>
     <div class="tools">
       <input id="q" type="search" placeholder="Search vehicle number, E-Tag ID or owner" aria-label="Search vehicles">
@@ -88,12 +107,12 @@ dialog::backdrop{background:rgba(10,20,30,.5)}
       <select id="type" aria-label="Vehicle type"></select>
       <button type="button" id="print">Print</button>
       <button type="button" id="refresh">Refresh</button>
+      <button type="button" class="primary" id="add">+ Add vehicle</button>
     </div>
     <div class="wrap"><table>
       <thead><tr id="head"></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
-    <div class="no-print"><button type="button" class="primary" id="add">+ Add vehicle</button></div>
     <p class="note"><span id="foot"></span> <button type="button" class="link no-print" id="again" hidden>Paste a new copy</button></p>
   </section>
 
@@ -131,6 +150,7 @@ const ORDER=["Expired","Due Soon","No E-Tag ID","Date Missing","Active"];
 const PKEY="rb-vehicles-pending-v1", TYPES=["Car","Bike","Dala","4 By 4"], MON=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 // base: vehicles from the sheet or the pasted copy. pending: entries made here that the Google Sheet does not have yet,
 // each {old: number before the change ("" for a new vehicle), v: the fields that were filled in or changed}.
+const TONE={Active:"good","Due Soon":"soon",Expired:"bad"};
 let rows=[], status="", saved=null, base=[], pending=[], linked=false, source="", editing=null;
 
 const plain=s=>String(s||"").toLowerCase().replace(/[\s-]/g,"");
@@ -192,11 +212,12 @@ function show(list){
 function draw(){
   const names=[...new Set(rows.map(r=>r.Status).filter(Boolean))].sort((a,b)=>(ORDER.indexOf(a)+99)%99-(ORDER.indexOf(b)+99)%99);
   $("chips").innerHTML=[["","All vehicles",rows.length]].concat(names.map(n=>[n,n,rows.filter(r=>r.Status===n).length]))
-    .map(([v,t,n])=>`<button type="button" data-s="${esc(v)}" aria-pressed="${v===status}"><b>${n}</b>${esc(t)}</button>`).join("");
+    .map(([v,t,n])=>`<button type="button" data-s="${esc(v)}" aria-pressed="${v===status}"><b>${n}</b><span class="${v?`st ${TONE[v]||""}`:""}">${esc(t)}</span></button>`).join("");
   const q=plain($("q").value), o=$("owner").value, t=$("type").value;
   const seen=rows.filter(r=>(!status||r.Status===status)&&(!o||r["Owner Name"]===o)&&(!t||r["Car/Bike"]===t)&&(!q||["Number","E-Tag-ID","Owner Name"].some(k=>plain(r[k]).includes(q))));
-  const cell=(r,k)=>k!=="Status"?esc(r[k])||"–":r[k]?`<span class="st ${r[k]==="Active"?"good":r[k]==="Expired"?"bad":""}">${esc(r[k])}</span>`:"–";
-  $("rows").innerHTML=seen.map(r=>"<tr>"+COLS.map(([k,h])=>`<td data-h="${h}" class="${k==="Number"?"n":k==="E-Tag-ID"?"id":""}">${cell(r,k)}</td>`).join("")+`<td class="act no-print"><button type="button" class="edit" data-n="${esc(r.Number)}" aria-label="Edit ${esc(r.Number)}">Edit</button></td></tr>`).join("")
+  const none='<span class="none">Not added</span>';
+  const cell=(r,k)=>!r[k]?none:k==="Status"?`<span class="st ${TONE[r[k]]||""}">${esc(r[k])}</span>`:k==="Number"?`<span class="plate">${esc(r[k])}</span>`:esc(r[k]);
+  $("rows").innerHTML=seen.map(r=>"<tr>"+COLS.map(([k,h])=>`<td data-h="${h}" class="${k==="Number"?"n":k==="E-Tag-ID"?"id":k==="Status"?"s":""}">${cell(r,k)}</td>`).join("")+`<td class="act no-print"><button type="button" class="edit" data-n="${esc(r.Number)}" aria-label="Edit ${esc(r.Number)}">Edit</button></td></tr>`).join("")
     ||`<tr><td colspan="${COLS.length+1}">${rows.length?"No vehicle matches this search.":"No vehicles yet."}</td></tr>`;
 }
 function askPaste(){ $("loading").hidden=true;$("list").hidden=true;$("paste").hidden=false;$("cancel").hidden=!rows.length; }
