@@ -24,10 +24,11 @@ Tools dashboard: https://devlopersoftware9-dev.github.io/Rafiq-Builders/
 3. Link back to the dashboard from the tool with `<a href="../">`.
 
 ## All Vehicles
-Read-only list of the company vehicles (number, owner, type, E-Tag ID, register date, due date, status) with
-search, filters and print. The data stays in the Google Sheet tab *E-Tag-ID* and is never put in this repository.
+List of the company vehicles (number, owner, type, E-Tag ID, register date, due date, status) with
+search, filters and print. **Add vehicle** and **Edit** save to the sheet. The data stays in the Google Sheet tab *E-Tag-ID* and is never put in this repository.
 To link it, set `VEHICLE_SHEET_ID` in the deployed Apps Script (`roster/apps-script/Code.gs`) and deploy a new
-version. Until then the page lets the user paste a copy of the table, saved in that browser only.
+version. Until then the page lets the user paste a copy of the table and add to it, saved in that browser only; once the
+sheet is linked, the page offers to send those entries to it.
 
 ## Cheque Printer
 

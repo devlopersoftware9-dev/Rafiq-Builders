@@ -78,6 +78,7 @@ function handle_(q) {
       case 'saveUser': need_(user, 'admin'); saveUser_(q.user); return out_({ ok: true });
       case 'deleteUser': need_(user, 'admin'); if (q.name === user.name) throw new Error('You cannot delete yourself'); deleteUser_(q.name); return out_({ ok: true });
       case 'vehicles': access_(user, 'vehicles'); return out_({ ok: true, table: vehicles_() });
+      case 'saveVehicle': access_(user, 'vehicles'); saveVehicle_(q.old, q.vehicle); return out_({ ok: true, table: vehicles_() });
       case 'list': return out_({ ok: true, rows: list_(q.tab, q) });
       case 'template': return out_({ ok: true, lines: template_(q.tab) });
       case 'saveTemplate': need_(user, 'admin', 'supervisor'); saveTemplate_(q.tab, q.lines); return out_({ ok: true });
@@ -115,12 +116,47 @@ function access_(user, tool) {
   const a = user.access.toLowerCase().split(/[,\s]+/);
   if (user.role !== 'admin' && a.indexOf('all') < 0 && a.indexOf(tool) < 0) throw new Error('You do not have access to this tool.');
 }
-// The vehicle tab as shown in the sheet, heading row included. Read only.
-function vehicles_() {
+function vehicleSheet_() {
   if (!VEHICLE_SHEET_ID) throw new Error('Vehicle sheet is not linked');
   const sh = SpreadsheetApp.openById(VEHICLE_SHEET_ID).getSheetByName(VEHICLE_TAB);
   if (!sh) throw new Error('The tab "' + VEHICLE_TAB + '" was not found');
-  return sh.getDataRange().getDisplayValues();
+  return sh;
+}
+// The vehicle tab as shown in the sheet, heading row included.
+function vehicles_() { return vehicleSheet_().getDataRange().getDisplayValues(); }
+// Adds a vehicle (old empty) or changes the given fields of the vehicle numbered old. Formula columns are never typed over.
+function saveVehicle_(old, v) {
+  const sh = vehicleSheet_(), t = sh.getDataRange().getDisplayValues(), plain = s => String(s || '').toLowerCase().replace(/[\s-]/g, '');
+  const h = t.findIndex(r => r.indexOf('Number') >= 0 && r.indexOf('E-Tag-ID') >= 0);
+  if (h < 0) throw new Error('The heading row was not found in the sheet');
+  const num = t[h].indexOf('Number'), fields = ['Number', 'Owner Name', 'Car/Bike', 'E-Tag-ID', 'Register Date'].filter(f => v && v[f] !== undefined);
+  const find = n => t.findIndex((r, i) => i > h && plain(r[num]) === plain(n));
+  let row = old ? find(old) : -1;
+  if (old && row < 0) throw new Error(old + ' was not found in the sheet');
+  if (!old && !plain(v && v.Number)) throw new Error('Vehicle number is required');
+  if (v.Number !== undefined) {
+    if (!plain(v.Number)) throw new Error('Vehicle number is required');
+    const same = find(v.Number);
+    if (same >= 0 && same !== row) throw new Error(v.Number + ' is already in the sheet');
+  }
+  fields.forEach(f => { if (t[h].indexOf(f) < 0) throw new Error('The column "' + f + '" was not found in the sheet'); });
+  if (!old) row = addVehicleRow_(sh, t, h, num);
+  fields.forEach(f => sh.getRange(row + 1, t[h].indexOf(f) + 1).setValue(String(v[f]).trim().replace(/^[=+@'-]+/, '')));
+}
+// Makes room for a vehicle at the end of the list and returns its 0-based row. The new row goes in above the last vehicle,
+// which then moves up into it, so that the sheet's table grows; the formulas stay in the last row for the new vehicle.
+function addVehicleRow_(sh, t, h, num) {
+  let last = t.length - 1;
+  while (last > h && !String(t[last][num]).trim()) last--;
+  if (last === h) return h + 1;
+  sh.insertRowBefore(last + 1);
+  const from = sh.getRange(last + 2, 1, 1, t[h].length), vals = from.getValues()[0], forms = from.getFormulasR1C1()[0];
+  t[h].forEach((name, c) => {
+    const to = sh.getRange(last + 1, c + 1);
+    if (forms[c]) to.setFormulaR1C1(forms[c]);
+    else if (vals[c] !== '') { to.setValue(vals[c]); sh.getRange(last + 2, c + 1).clearContent(); }
+  });
+  return last + 1;
 }
 
 function sheet_(tab) {
