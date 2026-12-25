@@ -1,0 +1,36 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "com.rafiqbuilders.app"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.rafiqbuilders.app"
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName "1.0"
+    }
+    // The signing key is not in this public repository. See README.md in this folder.
+    signingConfigs {
+        release {
+            if (System.getenv("RB_KEYSTORE")) {
+                storeFile file(System.getenv("RB_KEYSTORE"))
+                storePassword System.getenv("RB_KEYSTORE_PASSWORD")
+                keyAlias "rafiqbuilders"
+                keyPassword System.getenv("RB_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("RB_KEYSTORE")) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+
+dependencies {
+    implementation "androidx.core:core:1.15.0"
+    implementation "androidx.webkit:webkit:1.12.1"
+}

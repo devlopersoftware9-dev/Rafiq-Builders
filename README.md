@@ -30,6 +30,9 @@ To link it, set `VEHICLE_SHEET_ID` in the deployed Apps Script (`roster/apps-scr
 version. Until then the page lets the user paste a copy of the table and add to it, saved in that browser only; once the
 sheet is linked, the page offers to send those entries to it.
 
+## Android app
+The Android app (APK) is in `android/`; see `android/README.md`.
+
 ## Cheque Printer
 
 Browser-based tool to fill and print bank cheques on a printer. No server or installation needed: open `cheque-printer/index.html` in Chrome or Edge.
