@@ -21,3 +21,6 @@ Needs JDK 17+, Gradle 8.11+ and the Android SDK (platform 35).
 
 Raise `versionCode` and `versionName` in `app/build.gradle` first. The signing key is kept outside this public
 repository. Every update must be signed with the same key, or phones refuse to install it over the old app.
+
+Then copy `android/app/build/outputs/apk/release/app-release.apk` to `app/Rafiq-Builders.apk`, the file people download:
+https://devlopersoftware9-dev.github.io/Rafiq-Builders/app/Rafiq-Builders.apk
